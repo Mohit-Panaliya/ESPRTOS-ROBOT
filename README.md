@@ -7,6 +7,7 @@ record → train → deploy pipeline.
 
 > **Live 3D simulation (GitHub Pages): https://mohit-panaliya.github.io/ESPRTOS-ROBOT/**
 > Drive the rover, pose the arm, or press **Auto Mission** — no install needed.
+> 📌 Full project context (status, architecture split, proofs, next steps): **[CONTEXT.md](CONTEXT.md)**
 >
 > Status: **Phase 1a — firmware core proven in host virtual environment**
 > (34/34 checks, `firmware/host_sim/proof_log.txt`) **plus a whole-mission
