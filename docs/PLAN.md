@@ -15,6 +15,13 @@ Rule: do not skip a gate. Each phase ends with a measurable exit criterion.
 
 ## Phase 1 — Bench, no motors (~₹1,200–1,800 of parts)
 
+> **Phase 1a (host virtual environment): DONE 31 Dec 2026** — portable
+> core compiled with gcc (WSL2) and proven against a virtual plant:
+> 24/24 checks (`firmware/host_sim/proof_log.txt`, verdict in
+> `FEASIBILITY.md`). ESP-IDF wrapper scaffolded; IDF compile + HAL
+> drivers remain for the bench-board step below. **Do not buy base/arm
+> parts until the bench gate passes on real silicon.**
+
 - ESP-IDF project: FreeRTOS tasks (see `ARCHITECTURE.md`), USB-CDC + BLE echo
   of OpenBot line protocol, fake telemetry, watchdog-stop demo.
 - Native USB trap: with TinyUSB on GPIO19/20, that port stops being the

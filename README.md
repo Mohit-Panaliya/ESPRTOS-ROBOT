@@ -5,7 +5,11 @@ with a small robot arm (top), one ESP32-S3 controlling both, and a smartphone
 mounted on the robot as its brain — with a Hugging Face LeRobot
 record → train → deploy pipeline.
 
-> Status: **Phase 0 — planning/docs only.** No firmware or app code yet.
+> Status: **Phase 1a — firmware core proven in host virtual environment**
+> (24/24 checks, `firmware/host_sim/proof_log.txt`; verdict:
+> `docs/FEASIBILITY.md`). ESP-IDF wrapper scaffolded, not yet compiled
+> (needs toolchain + bench board). No motors/arm bought yet — buy gate is
+> the Phase-1 bench pass on real ESP32-S3.
 > Prices checked 31 Dec 2026. See `docs/PLAN.md` for the phased roadmap.
 
 ## The specific idea (v2, locked — see `docs/SPEC.md`)

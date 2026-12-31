@@ -1,0 +1,40 @@
+# Firmware
+
+Two faces of the same code:
+
+| Face | Where | Status |
+|---|---|---|
+| Portable core (`components/esprtos_core/`) | C99, no OS deps | **Proven in host virtual environment: 24/24 self-test checks** (`host_sim/proof_log.txt`) |
+| ESP-IDF wrapper (`main/main.c`) | FreeRTOS tasks around the core, HAL stubs at `PINOUT.md` points | Scaffold written; **ESP-IDF compile not yet verified** (no IDF toolchain on the dev PC — next gate after board purchase) |
+
+## Host virtual-environment proof (no hardware needed)
+
+Linux / WSL2 Ubuntu with gcc:
+
+```bash
+cd firmware/host_sim
+./run_proof.sh            # builds with gcc, runs self-test, writes proof_log.txt
+./esprtos_sim --interactive   # type PROTOCOL.md lines, watch [OUT ...] per line
+```
+
+The simulator runs the real core against a virtual plant (motor lag,
+encoder-derived rpm, obstacle distance, scriptable battery) driven by a
+scripted phone. Asserted: feature reply, telemetry streams, TELEOP/RECORD
+modes, **sonar interlock <15 cm**, reverse/stop, arm slew + gripper,
+out-of-range rejection, **watchdog FAULT <500 ms after heartbeat loss**,
+FAULT command rejection + explicit clear, low-voltage FAULT + recovery,
+protocol errors e1/e2/e3.
+
+## ESP-IDF build (once toolchain/board available)
+
+```bash
+. $IDF_PATH/export.sh
+idf.py set-target esp32s3
+idf.py build flash monitor
+```
+
+Phase-1 transport is UART0 (serial monitor = phone substitute using
+`docs/PROTOCOL.md` lines). TinyUSB-CDC (native USB) and BLE transports
+replace/augment `link_task` next, feeding the same `esprtos_feed()`.
+HAL bring-up order: STBY/track outputs → TB6612 PWM → PCNT encoders →
+ADC battery → HC-SR04 → PCA9685 servos (see `main.c` TODOs).
