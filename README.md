@@ -1,0 +1,88 @@
+# ESPRTOS-ROBOT
+
+ESP32-S3 FreeRTOS mobile manipulator: an OpenBot-style wheeled rover (bottom)
+with a small robot arm (top), one ESP32-S3 controlling both, and a smartphone
+mounted on the robot as its brain — with a Hugging Face LeRobot
+record → train → deploy pipeline.
+
+> Status: **Phase 0 — planning/docs only.** No firmware or app code yet.
+> Prices checked 31 Dec 2026. See `docs/PLAN.md` for the phased roadmap.
+
+## Architecture at a glance
+
+```
+SMARTPHONE (brain, on robot)          PC (offline only)
+- camera, IMU, display                 - LeRobot: record -> train -> deploy
+- OpenBot app: drive, autopilot,       - GPU/Colab trains ACT/SmolVLA
+  data recording                         - exports model back to phone
+        |  USB-C CDC (primary)              ^ dataset files
+        |  BLE (fallback, iPhone)           | (USB/Wi-Fi copy)
+        v                                    |
+ESP32-S3 (reflexes, FreeRTOS) ---------------+
+- base motors, arm servos, encoders, sonar, battery, LEDs
+- stops itself if the phone link dies (watchdog) - phone is NEVER trusted for safety
+```
+
+The "realtime OS" is not a new OS: ESP32-S3 already runs FreeRTOS under
+ESP-IDF. The work is structuring firmware into pinned tasks with a safety
+watchdog, and porting OpenBot's ESP32 firmware (which targets classic ESP32 /
+Arduino Nano) to ESP32-S3.
+
+## Key decisions
+
+- **Robot:** differential rover base + arm (mobile manipulator, LeKiwi-style).
+- **Link:** USB-C tether primary (lowest latency, charges phone), BLE fallback.
+- **Inference:** on the **smartphone** for small/medium policies (ACT-class,
+  action chunking lets a 5–10 Hz phone inference drive smooth 50 Hz ESP32
+  execution). Not on ESP32-S3 (far too little RAM for LeRobot policies) and
+  not PC-streamed by default (PC is for training; SmolVLA-class models use a
+  PC-streaming fallback backend). Phase 5 gate: ACT must sustain ≥5 Hz for
+  10 min on the target phone without thermal collapse, else PC inference.
+- **Training:** always on PC/Colab GPU, never on phone/ESP32.
+- **Novelty (honest):** the concept exists (OpenBot, LeKiwi, Mobile ALOHA,
+  FriendBot, XIAO Robot Lab). The contribution here is the integration:
+  single ESP32-S3 + stock OpenBot phone app extended to an arm + native
+  LeRobotDataset recording from the phone, at Indian DIY cost. See
+  `docs/PRIOR_ART.md`.
+
+## Cost summary (India, phone/PC/gamepad assumed owned)
+
+| Version | Total |
+|---|---|
+| Cheapest learning version (MG996R arm) | ~₹10,000–12,000 |
+| Recommended version (STS3215 smart servos) | ~₹24,000–30,000 |
+
+Spend in phases — see `docs/HARDWARE_BOM.md` (including what eBhoot.com does
+and does not carry).
+
+## Repo layout (planned)
+
+```
+docs/          PLAN, ARCHITECTURE, HARDWARE_BOM, PRIOR_ART
+firmware/      ESP-IDF FreeRTOS firmware (Phase 1+)
+android/       OpenBot app fork notes, then code (Phase 2+)
+pc-lerobot/    dataset converter + training scripts (Phase 4+)
+hardware/      wiring, pinout, BOM sources (Phase 0+)
+```
+
+## Safety rules
+
+- Motors/servos are never powered from phone USB or the ESP 3.3 V rail.
+  Separate battery rails, common ground, fuse, physical e-stop.
+- ESP watchdog: no phone heartbeat within the timeout → motors 0, arm holds.
+- 3S Li-ion packs only with BMS + correct 12.6 V charger. Never charge a
+  multi-cell pack with a single-cell TP4056 module.
+- Test with wheels off / arm unloaded first. A policy can drive into things;
+  keep a gamepad override connected.
+
+## Security
+
+Never commit tokens, API keys, or Wi-Fi/server credentials. If a token is
+ever shared in chat or committed, revoke it in GitHub → Settings →
+Developer settings immediately. See `.gitignore`.
+
+## References
+
+- OpenBot: https://www.openbot.org/ (firmware + robot app; MIT)
+- LeRobot: https://huggingface.co/docs/lerobot (Teleoperate → Record → Train → Deploy)
+- LeKiwi (prior art, mobile manipulator): https://github.com/SIGRobotics-UIUC/LeKiwi

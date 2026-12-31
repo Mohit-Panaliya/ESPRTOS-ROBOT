@@ -1,0 +1,38 @@
+# Secrets — never commit tokens, keys, or credentials
+.env
+*_secrets.h
+secrets.*
+*.pem
+*.key
+credentials*
+
+# Firmware build artifacts (ESP-IDF / Arduino / PlatformIO)
+build/
+managed_components/
+dependencies/
+*.bin
+*.elf
+sdkconfig
+sdkconfig.old
+sdkconfig.*
+!.gitignore
+.pio/
+.vscode/
+.idea/
+
+# Python / LeRobot
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+outputs/
+*.parquet
+*.mp4
+*.avi
+dataset/
+recordings/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
