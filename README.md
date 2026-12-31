@@ -5,6 +5,9 @@ with a small robot arm (top), one ESP32-S3 controlling both, and a smartphone
 mounted on the robot as its brain — with a Hugging Face LeRobot
 record → train → deploy pipeline.
 
+> **Live 3D simulation (GitHub Pages): https://mohit-panaliya.github.io/ESPRTOS-ROBOT/**
+> Drive the rover, pose the arm, or press **Auto Mission** — no install needed.
+>
 > Status: **Phase 1a — firmware core proven in host virtual environment**
 > (24/24 checks, `firmware/host_sim/proof_log.txt`) **plus a whole-mission
 > simulation**: separate phone process ⇄ socket transport ⇄
