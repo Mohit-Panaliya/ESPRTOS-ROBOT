@@ -76,3 +76,8 @@ Binary/protobuf only later, and only if measured latency/bandwidth demands it.
   (8.4 V) exceeds it; use a buck or the 12 V servo version on a 3S rail.
 - Weak/AA batteries sag under motor stall and brownout-reset the ESP32;
   use a proper 3S Li-ion pack with BMS.
+
+## Locked v2 details
+
+Requirements/modes/dataset schema: `SPEC.md`. Exact wire protocol:
+`PROTOCOL.md`. Exact ESP32-S3 pinout and power rails: `PINOUT.md`.

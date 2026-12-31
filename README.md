@@ -8,6 +8,22 @@ record → train → deploy pipeline.
 > Status: **Phase 0 — planning/docs only.** No firmware or app code yet.
 > Prices checked 31 Dec 2026. See `docs/PLAN.md` for the phased roadmap.
 
+## The specific idea (v2, locked — see `docs/SPEC.md`)
+
+**Hero task (the only v1 task):** drive to a coloured cube 40–80 cm ahead,
+stop at 15 cm (sonar), pick it up with the arm, turn 90°, drop it in a box.
+Teleop gate 8/10; learned-policy gate ≥5/10 over 10 trials.
+
+**Locked v1 baseline:** ESP32-S3 N16R8 + ESP-IDF/FreeRTOS · TB6612FNG +
+2× 520 encoder motors · 4× MG996R + MG90S gripper via PCA9685 (STS3215 is
+the v1.1 upgrade, same protocol) · HC-SR04 + bumper · 3S 2200 mAh pack ·
+USB-CDC primary / BLE fallback · phone-recorded episodes → LeRobotDataset
+v3 → ACT trained on PC/Colab → inference **on the phone** (≥5 Hz sustained
+is the Phase-5 gate). Total target **≤ ₹12,000** excluding owned phone/PC.
+
+Exact command set: `docs/PROTOCOL.md`. Exact wiring: `docs/PINOUT.md`.
+Numeric requirements R1–R12, modes, and the dataset schema: `docs/SPEC.md`.
+
 ## Architecture at a glance
 
 ```

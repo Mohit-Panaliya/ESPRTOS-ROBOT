@@ -6,8 +6,12 @@ Rule: do not skip a gate. Each phase ends with a measurable exit criterion.
 
 - Architecture, protocol draft, pinout draft, BOM, safety rules, ADRs.
 - Prior-art comparison (`PRIOR_ART.md`).
-- **Gate:** servo choice (MG996R vs STS3215), phone model, budget ceiling,
-  GPU availability, and 3D-printer access recorded.
+- **SPEC v2 locked** (`SPEC.md`, `PROTOCOL.md`, `PINOUT.md`): one hero task
+  (pick cube → box), v1 baseline = MG996R/PCA9685 arm with STS3215 as the
+  v1.1 upgrade on the same protocol, numeric requirements R1–R12.
+- **Gate:** confirm the v1 baseline (or record an ADR changing it), phone
+  model, budget ceiling (target ≤₹12,000), GPU availability, and
+  3D-printer access.
 
 ## Phase 1 — Bench, no motors (~₹1,200–1,800 of parts)
 
