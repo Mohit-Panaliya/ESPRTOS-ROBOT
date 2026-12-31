@@ -34,6 +34,7 @@ recordings/
 
 # Host-sim binary (proof_log.txt is kept as evidence)
 esprtos_sim
+mission_sim
 
 # OS / editor noise
 .DS_Store

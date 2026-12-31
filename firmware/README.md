@@ -25,6 +25,19 @@ out-of-range rejection, **watchdog FAULT <500 ms after heartbeat loss**,
 FAULT command rejection + explicit clear, low-voltage FAULT + recovery,
 protocol errors e1/e2/e3.
 
+### Whole-mission simulation (phone process ⇄ socket ⇄ firmware+plant)
+
+```bash
+make mission   # Linux/WSL2: separate phone process over a socket byte
+               # stream, rover kinematics + arm FK/grasp physics,
+               # hero task drive->pick->drop-in-box. Log: mission_log.txt
+```
+
+Proven result: `MISSION SUCCESS cube in box` (firmware exit 0), run
+twice with the same outcome. See `docs/FEASIBILITY.md` for the exact
+scope and simplifications (vision stub, socket instead of USB/BLE
+hardware, no Android/ESP32 silicon yet).
+
 ## ESP-IDF build (once toolchain/board available)
 
 ```bash

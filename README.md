@@ -6,8 +6,11 @@ mounted on the robot as its brain — with a Hugging Face LeRobot
 record → train → deploy pipeline.
 
 > Status: **Phase 1a — firmware core proven in host virtual environment**
-> (24/24 checks, `firmware/host_sim/proof_log.txt`; verdict:
-> `docs/FEASIBILITY.md`). ESP-IDF wrapper scaffolded, not yet compiled
+> (24/24 checks, `firmware/host_sim/proof_log.txt`) **plus a whole-mission
+> simulation**: separate phone process ⇄ socket transport ⇄
+> firmware+rover/arm plant completes the hero task (drive→pick→drop in
+> box, `MISSION SUCCESS`; see `docs/FEASIBILITY.md`). ESP-IDF wrapper
+> scaffolded, not yet compiled
 > (needs toolchain + bench board). No motors/arm bought yet — buy gate is
 > the Phase-1 bench pass on real ESP32-S3.
 > Prices checked 31 Dec 2026. See `docs/PLAN.md` for the phased roadmap.

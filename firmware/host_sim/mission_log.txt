@@ -1,0 +1,43 @@
+=== ESPRTOS whole-mission sim: PHONE <-> socket <-> FIRMWARE+PLANT ===
+[PHONE] app start (vision stub: cube at rel. pose known)
+[FW] firmware+plant up (hero task: pick cube -> box)
+[PHONE] >> f
+[PHONE] >> h500
+[PHONE] >> c0,0
+[PHONE] >> v200
+[PHONE] >> w100
+[PHONE] >> s200
+[PHONE] >> j100
+[PHONE] >> mteleop
+[PHONE] >> a0,-450,900,0,0
+[PHONE] TELEOP: driving to cube (odometry)
+[PHONE] >> c117,142
+[PHONE] >> c119,140
+[PHONE] >> c126,133
+[PHONE] >> c132,127
+[PHONE] >> c135,124
+[PHONE] >> c132,127
+[PHONE] >> c92,94
+[PHONE] >> c51,59
+[PHONE] >> c19,34
+[PHONE] arrived est=(0.758,0.075,5.7deg) -> ALIGN heading 0
+[PHONE] >> c15,-15
+[PHONE] >> c16,-16
+[PHONE] >> c0,0
+[PHONE] aligned (err -1.9deg) -> HOVER
+[PHONE] >> a0,623,-1063,440,0
+[PHONE] hover reached -> APPROACH
+[PHONE] >> a0,106,-804,698,0
+[PHONE] at cube -> CLOSE gripper
+[PHONE] >> a0,106,-804,698,1000
+[PLANT] grip closing: tip=(1.051,0.075,0.035) cube=(1.050,0.080,0.025) hdist=0.006 robot=(0.781,0.078,-0.8deg)
+[PLANT] GRASPED cube at t=6.1s tip=(1.051,0.075,0.035)
+[PHONE] grip closed -> LIFT
+[PHONE] >> a0,623,-1063,440,1000
+[PHONE] lifted est=(0.781,0.077,-0.3deg) -> CARRY box rel=(0.000,-0.257)
+[PHONE] >> a-1072,332,-600,268,1000
+[PHONE] over box -> DROP (open gripper)
+[PHONE] >> a-1072,332,-600,268,0
+[PLANT] cube released INTO BOX at t=10.8s
+[FW] MISSION SUCCESS cube in box, sim t=11.8s
+[PHONE] ##SUCCESS received, firmware exit=0

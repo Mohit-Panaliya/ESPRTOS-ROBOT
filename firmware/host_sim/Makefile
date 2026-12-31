@@ -10,7 +10,13 @@ esprtos_sim: sim_main.c $(CORE_DIR)/esprtos.c $(CORE_DIR)/include/esprtos.h
 run: esprtos_sim
 	./esprtos_sim | tee proof_log.txt
 
-clean:
-	rm -f esprtos_sim proof_log.txt
+mission_sim: mission_sim.c $(CORE_DIR)/esprtos.c $(CORE_DIR)/include/esprtos.h
+	$(CC) $(CFLAGS) -I$(CORE_DIR)/include mission_sim.c $(CORE_DIR)/esprtos.c -o mission_sim -lm
 
-.PHONY: all run clean
+mission: mission_sim
+	bash -o pipefail -c './mission_sim | tee mission_log.txt'
+
+clean:
+	rm -f esprtos_sim mission_sim proof_log.txt mission_log.txt
+
+.PHONY: all run mission clean

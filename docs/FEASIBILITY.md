@@ -58,3 +58,30 @@ concept risk.
 
 Do not buy arm servos or the full base until the Phase-1 bench gate
 passes on real silicon.
+
+## Whole-mission simulation (added 31 Dec 2026, `firmware/host_sim/mission_sim.c`)
+
+Beyond the core self-test, a **whole closed-loop mission** is now proven
+in simulation (`make mission`, log: `firmware/host_sim/mission_log.txt`):
+
+- **Separate phone process** (fork) running the app-side state machine:
+  handshake, odometry from `w` telemetry, drive control law, heading
+  align, planar 2-link arm IK, hover→approach→close→lift→carry→drop.
+- **Real byte-stream transport** between processes (Unix socketpair,
+  stands in for USB-CDC; identical line protocol to BLE). The phone
+  sees only protocol telemetry — no shared state with the plant.
+- **Rover kinematics:** differential-drive pose (x, y, θ) from lagged
+  motor PWM; sonar computed from geometry.
+- **Arm FK + grasp physics:** shoulder/elbow/base-yaw FK, grasp when the
+  closing gripper tip is within 4 cm of the cube, cube follows the tip,
+  release inside the volunteered box footprint counts as success.
+- **Result (twice, deterministic outcome):** cube grasped (tip 6 mm from
+  cube centre), carried over the box, released inside it —
+  `MISSION SUCCESS`, firmware exit 0, sim t≈11.9 s.
+
+Documented simplifications: phone "camera" is a stub returning the
+cube's initial relative pose (perfect detector); gripper rigid along
+the forearm in FK; no wheel slip; transport is a socket, not USB/BLE
+hardware; **no Android app or ESP32-S3 silicon involved yet**. The sim
+proves the system architecture, control laws, protocol, and safety
+logic end-to-end — hardware/IDF/Android gates remain as listed above.
