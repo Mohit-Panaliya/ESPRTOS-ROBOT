@@ -57,3 +57,36 @@ extra token; our fork uses `j100:` to enable the arm UI.
    wheels-off/arm-off bench flag is explicitly set in settings).
 6. Commands are idempotent and order-independent except `m…`, which the
    ESP acknowledges with the resulting `t…` line.
+
+## Device identity & runtime configuration (v3)
+
+The flashed firmware **knows the device it is running on** (body type,
+parts population, joint limits, battery) via a persistent device profile
+(NVS on ESP-IDF). The Android app owns application logic; it reads the
+profile, adapts to it, and pushes runtime configuration — no reflashing
+for model/mode/parameter changes. The firmware validates every value
+and enforces safety floors regardless of what the app requests.
+
+- `f` — feature reply **generated from the profile** (only fitted parts
+  are advertised), e.g. `fESPRTOS_V1:rover_arm:v:i:s:b:wf:lf:j100:` or
+  `fESPRTOS_V1:rover_only:v:i:s:b:wf:lf:` (no `j100` without an arm).
+- `d` — device descriptor, one line per field:
+  `dname=`, `did=`, `dbody=` (`bench|rover_only|rover_arm|arm_only`),
+  `dver=`, `dparts=` (e.g. `v,i,s,b,wf,lf,arm5,grip,encfb0`),
+  `dbatt=3S`, `djoints=5`.
+- `g` — dump all runtime config as `k<name>=<value>` lines;
+  `g<key>` — one key. Unknown key → `e5`.
+- `k<key>=<value>` — set + persist (acknowledged by echoing the line).
+  Invalid value/range → `e3`, previous value kept. Keys:
+  `hb` (250–5000 ms), `speedcap` (10–100 %), `mslew` (100–10000),
+  `aslew` (50–5000), `sonarstop` (5–100 cm), `voltwarn|voltslow|voltfault`
+  (deci-volts, must keep warn > slow > fault), `battcells` (1–6, resets
+  the three voltage thresholds), `invl|invr|sonaren|bumperen|ledsen|indicatoren`
+  (0/1), `j1min..j5max` (tenths of a degree; gripper max ≤1000),
+  `body` (0–3: applies that body's parts/limits/battery defaults,
+  preserving name/id and tunables), `reset=1` (factory defaults for the
+  current body). Body-defining parts (arm, encoders) change only via
+  `body`; safety-relevant toggles (sonar/bumper) may be disabled by the
+  app but the watchdog floor (`hb` ≥250 ms) cannot be loosened away.
+
+Error code `e5` = unknown config key (in addition to e1/e2/e3/e4 above).

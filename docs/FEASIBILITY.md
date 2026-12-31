@@ -5,7 +5,7 @@ Date: 31 Dec 2026. Method: the portable firmware core
 compiled with gcc 13.3 in WSL2 Ubuntu and driven by a scripted phone
 against a virtual plant (`firmware/host_sim/`, 20 ms virtual ticks).
 
-**Result: 24/24 checks passed, zero compiler warnings.**
+**Result: 34/34 checks passed, zero compiler warnings.**
 Full transcript: `firmware/host_sim/proof_log.txt` (`make run` regenerates).
 
 ## Proven in simulation
@@ -85,3 +85,19 @@ the forearm in FK; no wheel slip; transport is a socket, not USB/BLE
 hardware; **no Android app or ESP32-S3 silicon involved yet**. The sim
 proves the system architecture, control laws, protocol, and safety
 logic end-to-end — hardware/IDF/Android gates remain as listed above.
+
+## Device-profile proof (added 31 Dec 2026)
+
+The self-test grew to **34/34** with device-profile checks: the
+firmware self-describes (`d` descriptor: body/parts/joints/battery),
+dumps runtime config (`g`), accepts validated sets (`k…`) that persist
+across re-init via the store callbacks (NVS on target), rejects unknown
+keys (`e5`) and out-of-range values (`e3`), switches body profile at
+runtime (`kbody=` rover_only drops the arm feature and rejects `a…`
+with `e4`; rover_arm restores it), and applies motor inversion at
+runtime (`kinvl=1`). The mission phone now performs the Android-side
+handshake for real: reads `d`, prints the device identity, and pushes
+3S voltage/speed/sonar configuration before TELEOP — still
+`MISSION SUCCESS` with no reflash. This is the firmware-knows-the-device
+/ Android-owns-the-logic split, proven in the virtual environment; the
+NVS-on-silicon and Android-app halves remain Phase-1/2 gates.

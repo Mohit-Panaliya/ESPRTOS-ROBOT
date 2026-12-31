@@ -17,6 +17,8 @@
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "nvs_flash.h"
+#include "nvs.h"
 #include "esprtos.h"
 
 static const char *TAG = "esprtos";
@@ -108,6 +110,36 @@ static void control_task(void *arg)
     }
 }
 
+/* Device-profile persistence in NVS: the flashed firmware knows which
+ * device it is (body, parts, limits, battery) across reboots; the Android
+ * app adjusts it at runtime via the k<name>=<value> protocol. */
+static bool nvs_load(void *ctx, esprtos_profile_t *out)
+{
+    nvs_handle_t h;
+    size_t len = sizeof(*out);
+    esp_err_t err;
+    (void)ctx;
+    if (nvs_open("esprtos", NVS_READONLY, &h) != ESP_OK) {
+        return false;
+    }
+    err = nvs_get_blob(h, "profile", out, &len);
+    nvs_close(h);
+    return err == ESP_OK && len == sizeof(*out);
+}
+
+static void nvs_save(void *ctx, const esprtos_profile_t *p)
+{
+    nvs_handle_t h;
+    (void)ctx;
+    if (nvs_open("esprtos", NVS_READWRITE, &h) != ESP_OK) {
+        return;
+    }
+    if (nvs_set_blob(h, "profile", p, sizeof(*p)) == ESP_OK) {
+        nvs_commit(h);
+    }
+    nvs_close(h);
+}
+
 void app_main(void)
 {
     esprtos_config_t cfg;
@@ -129,8 +161,18 @@ void app_main(void)
     gpio_config(&stby);
     gpio_set_level(PIN_TB6612_STBY, 0);
 
+    {
+        esp_err_t nerr = nvs_flash_init();
+        if (nerr == ESP_ERR_NVS_NO_FREE_PAGES || nerr == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+            ESP_ERROR_CHECK(nvs_flash_erase());
+            nerr = nvs_flash_init();
+        }
+        ESP_ERROR_CHECK(nerr);
+    }
     esprtos_default_config(&cfg);
-    esprtos_init(&core, &cfg);
+    esprtos_init_ex(&core, &cfg, NULL, nvs_load, nvs_save, NULL);
+    ESP_LOGI(TAG, "device %s body=%s", core.profile.name,
+             core.profile.body == ESPRTOS_BODY_ROVER_ARM ? "rover_arm" : "(see d)");
 
     ESP_LOGI(TAG, "ESPRTOS-ROBOT boot, mode=%s (bench/serial transport)",
              esprtos_mode_name(core.mode));

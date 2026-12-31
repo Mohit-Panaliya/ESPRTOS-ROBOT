@@ -110,6 +110,22 @@ static void arm_fk(const esprtos_outputs_t *out, double px, double py, double th
     *tip_z = lz;
 }
 
+/* in-memory profile store (stands in for ESP-IDF NVS); the phone process
+ * pushes runtime config at handshake, proving the Android-logic split. */
+typedef struct { esprtos_profile_t prof; bool valid; } fw_store_t;
+static bool fw_load(void *ctx, esprtos_profile_t *out)
+{
+    fw_store_t *s = (fw_store_t *)ctx;
+    if (!s->valid) return false;
+    *out = s->prof;
+    return true;
+}
+static void fw_save(void *ctx, const esprtos_profile_t *p)
+{
+    fw_store_t *s = (fw_store_t *)ctx;
+    s->prof = *p; s->valid = true;
+}
+
 static int firmware_main(int fd)
 {
     esprtos_t core;
@@ -120,8 +136,11 @@ static int firmware_main(int fd)
 
     fw_fd = fd;
     signal(SIGPIPE, SIG_IGN);
-    esprtos_default_config(&cfg);
-    esprtos_init(&core, &cfg);
+    {
+        static fw_store_t fwstore;
+        esprtos_default_config(&cfg);
+        esprtos_init_ex(&core, &cfg, NULL, fw_load, fw_save, &fwstore);
+    }
     memset(&p, 0, sizeof(p));
     p.cube_x = CUBE_X; p.cube_y = CUBE_Y; p.cube_z = 0.025;
 
@@ -360,6 +379,8 @@ static int phone_main(int fd, pid_t child)
                         printf("[PHONE] ##SUCCESS received, firmware exit=%d\n",
                                WIFEXITED(status) ? WEXITSTATUS(status) : -1);
                         return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : 1;
+                    } else if (line[0] == 'd') {
+                        printf("[PHONE] << %s\n", line); fflush(stdout);
                     } else if (line[0] == 'w') {
                         long rl, rr;
                         if (sscanf(line, "w%ld,%ld", &rl, &rr) == 2 &&
@@ -396,6 +417,18 @@ static int phone_main(int fd, pid_t child)
             if (phase_iter == 5) {
                 phone_send("v200"); phone_send("w100");
                 phone_send("s200"); phone_send("j100");
+            }
+            if (phase_iter == 6) {
+                /* Android-logic handshake: read the device profile the
+                 * firmware self-describes, then push runtime config. */
+                phone_send("d");
+                phone_send("kvoltfault=96");
+                phone_send("kvoltwarn=102");
+                phone_send("kvoltslow=99");
+                phone_send("kspeedcap=100");
+                phone_send("ksonarstop=15");
+                printf("[PHONE] descriptor read; 3S runtime config pushed (no reflash)\n");
+                fflush(stdout);
             }
             if (phase_iter == 7) {
                 phone_send("mteleop");

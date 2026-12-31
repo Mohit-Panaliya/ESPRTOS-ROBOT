@@ -81,3 +81,20 @@ Binary/protobuf only later, and only if measured latency/bandwidth demands it.
 
 Requirements/modes/dataset schema: `SPEC.md`. Exact wire protocol:
 `PROTOCOL.md`. Exact ESP32-S3 pinout and power rails: `PINOUT.md`.
+
+## Responsibility split: firmware knows the device, Android owns the logic
+
+| Firmware (ESP32-S3) — device expert + safety | Android app — application logic owner |
+|---|---|
+| Persistent device profile in NVS: body type, parts fitted, joint limits, battery cells/thresholds, device name/id | Reads the profile (`d` descriptor, `f` features) and adapts its UI/capabilities to the connected device |
+| HAL drivers per `PINOUT.md` (PWM, PCNT encoders, ADC, sonar, I²C servos) | Teleoperation UI/gamepad, mode management (TELEOP/RECORD/AUTOPILOT requests) |
+| 50 Hz execution of commanded motion with slew limiting | Mission/task logic, navigation and arm planning (IK) |
+| Safety that cannot be overridden by the app: 500 ms heartbeat watchdog (floor 250 ms), sonar interlock, voltage faults, joint-limit clamping, value validation + persistence of every `k…` change | Pushes runtime configuration (`k…`: speed cap, thresholds, inversions, body profile) — no reflashing |
+| Telemetry: battery, wheel odometry, sonar, joint state | Recording episodes → LeRobotDataset, policy training handoff, on-phone inference (TFLite) |
+| Refuses unsafe/invalid requests (`e3`/`e4`/`e5`) even if the app asks | Decides *what* to do; firmware decides what is *allowed* |
+
+Rule: **the app may request anything; the firmware validates, clamps,
+persists and executes — or rejects.** Swapping the body (rover-only ↔
+rover+arm) is a runtime `kbody=` change plus (for new hardware) the
+matching HAL wiring, not a reflash of application logic, because there
+is no application logic in the firmware above the execution/safety layer.

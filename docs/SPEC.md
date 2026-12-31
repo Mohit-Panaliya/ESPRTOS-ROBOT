@@ -106,3 +106,17 @@ before adding variation.
 SmolVLA/pi0 on-phone, outdoor driving, SLAM/GPS navigation, second arm,
 voice control, Wi-Fi video streaming as the control path, training on the
 phone or ESP32-S3.
+
+## Device identity (firmware) vs application logic (Android)
+
+The flashed firmware carries a persistent **device profile** (NVS):
+body type (`bench|rover_only|rover_arm|arm_only`), fitted parts, joint
+limits, battery cells/thresholds, motor inversions and runtime tunables
+(heartbeat, speed cap, slews, sonar stop). It self-describes via the
+`f` feature reply and `d` descriptor and accepts validated runtime
+configuration via `g`/`k` (see `PROTOCOL.md`) — changing body or limits
+needs no reflash. All application logic (missions, teleoperation,
+recording, policies) lives in the Android app, which reads the profile
+first and only offers capabilities the device actually has. The
+firmware remains the safety authority: it clamps limits, enforces the
+watchdog floor and refuses invalid configuration regardless of requests.

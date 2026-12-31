@@ -1,6 +1,6 @@
 === ESPRTOS host-sim self-test (virtual 20 ms ticks) ===
 >> f
-<< fESPRTOS_V1:v:i:s:b:wf:wb:lf:j100:
+<< fESPRTOS_V1:rover_arm:v:i:s:b:wf:lf:j100:
 PASS: feature reply advertises ESPRTOS_V1
 >> h500
 >> v200
@@ -467,4 +467,98 @@ PASS: forward drive resumes when sonar clear
 >> c0,0
 << j0,450,-900,300,1000,e
 PASS: mstop + c0,0 parks robot
-=== RESULT: 24/24 checks passed ===
+>> d
+<< dname=ESPRTOS-ROVER-ARM
+<< did=ESPRTOS001
+<< dbody=rover_arm
+<< dver=1
+<< dparts=v,i,s,b,wf,lf,arm5,grip,encfb0
+<< dbatt=3S
+<< djoints=5
+PASS: d descriptor reports body/parts/joints
+>> g
+<< khb=500
+<< kspeedcap=100
+<< kmslew=1500
+<< kaslew=1200
+<< ksonarstop=15
+<< kvoltwarn=102
+<< kvoltslow=99
+<< kvoltfault=96
+<< kbattcells=3
+<< kinvl=0
+<< kinvr=0
+<< ksonaren=1
+<< kbumperen=1
+<< kledsen=1
+<< kindicatoren=1
+<< kj1min=-1600
+<< kj1max=1600
+<< kj2min=-900
+<< kj2max=900
+<< kj3min=-1500
+<< kj3max=1500
+<< kj4min=-1200
+<< kj4max=1200
+<< kj5min=0
+<< kj5max=1000
+<< kbody=2
+PASS: g dumps runtime config
+>> kspeedcap=50
+<< kspeedcap=50
+PASS: k set acknowledged + persisted
+<< kspeedcap=50
+PASS: profile survives re-init (store load)
+>> kspeedcap=100
+<< kspeedcap=100
+>> kbody=1
+<< kbody=1
+>> f
+<< fESPRTOS_V1:rover_only:v:i:s:b:wf:lf:
+PASS: kbody=rover_only drops arm feature from f reply
+>> a0,0,0,0,0
+<< e4
+PASS: arm command rejected when body has no arm
+>> kbody=2
+<< kbody=2
+>> f
+<< fESPRTOS_V1:rover_arm:v:i:s:b:wf:lf:j100:
+PASS: kbody=rover_arm restores arm feature
+>> kunknown=1
+<< e5
+PASS: unknown config key -> e5
+>> kspeedcap=999
+<< e3
+PASS: out-of-range config value -> e3
+>> kinvl=1
+<< kinvl=1
+>> c100,100
+<< v12.20
+<< w-41,44
+<< s228
+<< j0,450,-900,300,1000,e
+>> c100,100
+<< j0,450,-900,300,1000,e
+>> c100,100
+<< v12.20
+<< w-107,108
+<< s228
+<< j0,450,-900,300,1000,e
+PASS: kinvl=1 inverts left motor at runtime
+>> kinvl=0
+<< kinvl=0
+>> c0,0
+<< j0,450,-900,300,1000,e
+>> c0,0
+<< v12.20
+<< w-34,34
+<< s228
+<< j0,450,-900,300,1000,e
+>> c0,0
+<< j0,450,-900,300,1000,e
+>> c0,0
+<< v12.20
+<< w-7,7
+<< s228
+<< j0,450,-900,300,1000,e
+=== RESULT: 34/34 checks passed ===

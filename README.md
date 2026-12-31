@@ -9,10 +9,13 @@ record → train → deploy pipeline.
 > Drive the rover, pose the arm, or press **Auto Mission** — no install needed.
 >
 > Status: **Phase 1a — firmware core proven in host virtual environment**
-> (24/24 checks, `firmware/host_sim/proof_log.txt`) **plus a whole-mission
+> (34/34 checks, `firmware/host_sim/proof_log.txt`) **plus a whole-mission
 > simulation**: separate phone process ⇄ socket transport ⇄
 > firmware+rover/arm plant completes the hero task (drive→pick→drop in
-> box, `MISSION SUCCESS`; see `docs/FEASIBILITY.md`). ESP-IDF wrapper
+> box, `MISSION SUCCESS`; see `docs/FEASIBILITY.md`). The firmware is
+> **device-aware** (persistent NVS device profile, `d` descriptor,
+> runtime `g`/`k` config from the phone — no reflashing); the **Android
+> app owns application logic**. ESP-IDF wrapper
 > scaffolded, not yet compiled
 > (needs toolchain + bench board). No motors/arm bought yet — buy gate is
 > the Phase-1 bench pass on real ESP32-S3.

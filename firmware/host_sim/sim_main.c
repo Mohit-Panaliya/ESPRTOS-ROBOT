@@ -144,15 +144,32 @@ static int checks_failed = 0;
     else { printf("FAIL: %s\n", name); checks_failed++; } \
 } while (0)
 
+/* in-memory profile store (stands in for ESP-IDF NVS) */
+typedef struct { esprtos_profile_t prof; bool valid; int saves; } mem_store_t;
+static bool mem_load(void *ctx, esprtos_profile_t *out)
+{
+    mem_store_t *s = (mem_store_t *)ctx;
+    if (!s->valid) return false;
+    *out = s->prof;
+    return true;
+}
+static void mem_save(void *ctx, const esprtos_profile_t *p)
+{
+    mem_store_t *s = (mem_store_t *)ctx;
+    s->prof = *p; s->valid = true; s->saves++;
+}
+
 static int run_selftest(void)
 {
     esprtos_config_t cfg;
     const esprtos_outputs_t *out;
     int i;
     int interlock_seen = 0;
+    static mem_store_t store;
 
     esprtos_default_config(&cfg);
-    esprtos_init(&core, &cfg);
+    memset(&store, 0, sizeof(store));
+    esprtos_init_ex(&core, &cfg, NULL, mem_load, mem_save, &store);
     memset(&plant, 0, sizeof(plant));
     plant.dist_cm = 300.0;
     plant.battery_v = 12.4;
@@ -288,6 +305,55 @@ static int run_selftest(void)
     out = esprtos_get_outputs(&core);
     CHECK(out->motor_l == 0 && out->motor_r == 0, "mstop + c0,0 parks robot");
 
+    /* 14. Device profile: descriptor, runtime config, persistence, body switch */
+    hist_n = 0;
+    phone_send("d");
+    CHECK(saw("dbody=rover_arm") && saw("djoints=5") && saw("dparts="),
+          "d descriptor reports body/parts/joints");
+    hist_n = 0;
+    phone_send("g");
+    CHECK(saw("kspeedcap=") && saw("khb=") && saw("kbody="),
+          "g dumps runtime config");
+    store.saves = 0;
+    hist_n = 0;
+    phone_send("kspeedcap=50");
+    CHECK(saw("kspeedcap=50") && store.saves >= 1,
+          "k set acknowledged + persisted");
+    {
+        esprtos_t core2;
+        hist_n = 0;
+        esprtos_init_ex(&core2, &cfg, NULL, mem_load, mem_save, &store);
+        esprtos_feed(&core2, "gspeedcap\n", 10, now_ms, sim_tx, NULL);
+        CHECK(saw("kspeedcap=50"), "profile survives re-init (store load)");
+    }
+    phone_send("kspeedcap=100");
+    hist_n = 0;
+    phone_send("kbody=1"); /* rover_only: no arm actuators */
+    phone_send("f");
+    CHECK(saw("rover_only") && !saw("j100"),
+          "kbody=rover_only drops arm feature from f reply");
+    hist_n = 0;
+    phone_send("a0,0,0,0,0");
+    CHECK(saw("e4"), "arm command rejected when body has no arm");
+    phone_send("kbody=2"); /* back to rover_arm */
+    hist_n = 0;
+    phone_send("f");
+    CHECK(saw("j100"), "kbody=rover_arm restores arm feature");
+    hist_n = 0;
+    phone_send("kunknown=1");
+    CHECK(saw("e5"), "unknown config key -> e5");
+    hist_n = 0;
+    phone_send("kspeedcap=999");
+    CHECK(saw("e3"), "out-of-range config value -> e3");
+    hist_n = 0;
+    phone_send("kinvl=1");
+    drive_ticks("c100,100", 15);
+    out = esprtos_get_outputs(&core);
+    CHECK(out->motor_l < 0 && out->motor_r > 0,
+          "kinvl=1 inverts left motor at runtime");
+    phone_send("kinvl=0");
+    drive_ticks("c0,0", 20);
+
     printf("=== RESULT: %d/%d checks passed ===\n",
            checks_total - checks_failed, checks_total);
     return checks_failed == 0 ? 0 : 1;
@@ -298,7 +364,11 @@ static int run_interactive(void)
     esprtos_config_t cfg;
     char line[256];
     esprtos_default_config(&cfg);
-    esprtos_init(&core, &cfg);
+    {
+        static mem_store_t istore;
+        memset(&istore, 0, sizeof(istore));
+        esprtos_init_ex(&core, &cfg, NULL, mem_load, mem_save, &istore);
+    }
     memset(&plant, 0, sizeof(plant));
     plant.dist_cm = 300.0;
     plant.battery_v = 12.4;

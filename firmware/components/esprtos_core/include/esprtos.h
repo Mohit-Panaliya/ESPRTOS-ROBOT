@@ -51,6 +51,56 @@ typedef struct {
     int32_t  speed_cap_pct;              /* normal cap, default 100 */
 } esprtos_config_t;
 
+/* ------------------------------------------------------------------ */
+/* Device profile: everything the flashed firmware knows about THIS    */
+/* device (body type, parts present, limits, battery). Persisted by    */
+/* the platform layer (NVS on ESP-IDF, file/memory in host sim) and    */
+/* adjustable at runtime from the Android app via k<name>=<value>.     */
+/* The Android app is the logic owner; the firmware is the device      */
+/* expert + safety layer. See docs/ARCHITECTURE.md.                    */
+/* ------------------------------------------------------------------ */
+#define ESPRTOS_PROFILE_MAGIC 0x45535052u /* 'ESPR' */
+#define ESPRTOS_PROFILE_VERSION 1
+
+typedef enum {
+    ESPRTOS_BODY_BENCH = 0,
+    ESPRTOS_BODY_ROVER_ONLY = 1,
+    ESPRTOS_BODY_ROVER_ARM = 2,
+    ESPRTOS_BODY_ARM_ONLY = 3
+} esprtos_body_t;
+
+typedef struct {
+    uint32_t magic;
+    uint16_t version;
+    uint8_t  body;                 /* esprtos_body_t */
+    char     name[24];             /* e.g. "ESPRTOS-ROVER-ARM" */
+    char     device_id[16];        /* e.g. "ESPRTOS001" */
+    /* runtime configuration (Android-adjustable, persisted) */
+    int32_t  hb_timeout_ms;
+    int32_t  speed_cap_pct;
+    int32_t  motor_slew;           /* PWM/s */
+    int32_t  arm_slew;             /* tenths of a degree/s */
+    int32_t  sonar_stop_cm;
+    int32_t  volt_warn_dv;         /* deci-volts (102 = 10.2 V) */
+    int32_t  volt_slow_dv;
+    int32_t  volt_fault_dv;
+    int32_t  batt_cells;
+    int32_t  joint_min_tenths[ESPRTOS_JOINTS];
+    int32_t  joint_max_tenths[ESPRTOS_JOINTS];
+    uint8_t  motor_invert_l, motor_invert_r;
+    /* hardware population (set by body profile; feature toggles for
+     * sonar/bumper/leds/indicators may be changed at runtime) */
+    uint8_t  has_voltage, has_indicators, has_sonar, has_bumper;
+    uint8_t  has_encoders, has_leds;
+    uint8_t  has_arm, has_gripper, joint_feedback, arm_joints; /* feedback: 0 estimated, 1 encoder */
+} esprtos_profile_t;
+
+/* Platform persistence hooks. load returns true when a valid saved
+ * profile was copied to *out. save is called after every accepted
+ * runtime configuration change. */
+typedef bool (*esprtos_store_load_fn)(void *ctx, esprtos_profile_t *out);
+typedef void (*esprtos_store_save_fn)(void *ctx, const esprtos_profile_t *profile);
+
 /* Sensor snapshot supplied by the HAL (or the virtual plant in host_sim). */
 typedef struct {
     float    battery_v;
@@ -78,6 +128,10 @@ typedef struct {
 
 typedef struct {
     esprtos_config_t cfg;
+    esprtos_profile_t profile;     /* device identity + runtime config */
+    esprtos_store_load_fn store_load;
+    esprtos_store_save_fn store_save;
+    void               *store_ctx;
     esprtos_mode_t   mode;
     esprtos_fault_t  fault;
 
@@ -112,6 +166,14 @@ typedef struct {
 
 void esprtos_default_config(esprtos_config_t *cfg);
 void esprtos_init(esprtos_t *core, const esprtos_config_t *cfg);
+
+/* Full init with device profile + persistence. If load succeeds and the
+ * saved profile is valid it wins; else *profile (or factory defaults for
+ * BODY_ROVER_ARM built from cfg) is used. Store callbacks may be NULL. */
+void esprtos_init_ex(esprtos_t *core, const esprtos_config_t *cfg,
+                     const esprtos_profile_t *profile,
+                     esprtos_store_load_fn load_fn,
+                     esprtos_store_save_fn save_fn, void *store_ctx);
 
 /* Feed raw bytes from any transport (USB CDC / BLE / UART). Responses are
  * emitted line-by-line through tx. */

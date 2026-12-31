@@ -51,3 +51,11 @@ Phase-1 transport is UART0 (serial monitor = phone substitute using
 replace/augment `link_task` next, feeding the same `esprtos_feed()`.
 HAL bring-up order: STBY/track outputs → TB6612 PWM → PCNT encoders →
 ADC battery → HC-SR04 → PCA9685 servos (see `main.c` TODOs).
+
+The firmware is **device-aware**: a persistent profile (NVS via
+`nvs_load`/`nvs_save` in `main.c`) stores body type, fitted parts, joint
+limits and battery thresholds. The core self-describes it (`f` features
+generated from the profile, `d` descriptor lines) and accepts validated
+runtime configuration from the Android app (`g`/`k` protocol, persisted
+on every accepted change) — see `docs/PROTOCOL.md` §v3. Application
+logic lives in the Android app; the firmware validates and executes.

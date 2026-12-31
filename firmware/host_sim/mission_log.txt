@@ -8,37 +8,49 @@
 [PHONE] >> w100
 [PHONE] >> s200
 [PHONE] >> j100
+[PHONE] >> d
+[PHONE] >> kvoltfault=96
+[PHONE] >> kvoltwarn=102
+[PHONE] >> kvoltslow=99
+[PHONE] >> kspeedcap=100
+[PHONE] >> ksonarstop=15
+[PHONE] descriptor read; 3S runtime config pushed (no reflash)
+[PHONE] << dname=ESPRTOS-ROVER-ARM
+[PHONE] << did=ESPRTOS001
+[PHONE] << dbody=rover_arm
+[PHONE] << dver=1
+[PHONE] << dparts=v,i,s,b,wf,lf,arm5,grip,encfb0
+[PHONE] << dbatt=3S
+[PHONE] << djoints=5
 [PHONE] >> mteleop
 [PHONE] >> a0,-450,900,0,0
 [PHONE] TELEOP: driving to cube (odometry)
 [PHONE] >> c117,142
 [PHONE] >> c119,140
-[PHONE] >> c126,133
-[PHONE] >> c131,128
+[PHONE] >> c125,134
 [PHONE] >> c134,125
-[PHONE] >> c132,127
-[PHONE] >> c114,113
-[PHONE] >> c72,75
-[PHONE] >> c37,43
-[PHONE] >> c12,23
-[PHONE] arrived est=(0.757,0.076,5.8deg) -> ALIGN heading 0
-[PHONE] >> c18,-18
-[PHONE] >> c16,-16
+[PHONE] >> c123,121
+[PHONE] >> c81,83
+[PHONE] >> c45,49
+[PHONE] >> c18,26
+[PHONE] arrived est=(0.751,0.076,5.1deg) -> ALIGN heading 0
+[PHONE] >> c17,-17
+[PHONE] >> c9,-9
 [PHONE] >> c0,0
-[PHONE] aligned (err -1.2deg) -> HOVER
+[PHONE] aligned (err -0.7deg) -> HOVER
 [PHONE] >> a0,623,-1063,440,0
 [PHONE] hover reached -> APPROACH
 [PHONE] >> a0,106,-804,698,0
 [PHONE] at cube -> CLOSE gripper
 [PHONE] >> a0,106,-804,698,1000
-[PLANT] grip closing: tip=(1.054,0.075,0.035) cube=(1.050,0.080,0.025) hdist=0.006 robot=(0.784,0.082,-1.5deg)
-[PLANT] GRASPED cube at t=6.3s tip=(1.054,0.075,0.035)
+[PLANT] grip closing: tip=(1.056,0.065,0.035) cube=(1.050,0.080,0.025) hdist=0.016 robot=(0.786,0.076,-2.3deg)
+[PLANT] GRASPED cube at t=6.2s tip=(1.056,0.065,0.035)
 [PHONE] grip closed -> LIFT
 [PHONE] >> a0,623,-1063,440,1000
-[PHONE] lifted est=(0.785,0.079,-1.1deg) -> CARRY box rel=(0.000,-0.259)
-[PHONE] >> a-1071,324,-587,263,1000
+[PHONE] lifted est=(0.785,0.079,-1.5deg) -> CARRY box rel=(0.002,-0.259)
+[PHONE] >> a-1068,327,-591,265,1000
 [PHONE] over box -> DROP (open gripper)
-[PHONE] >> a-1071,324,-587,263,0
-[PLANT] cube released INTO BOX at t=10.9s
-[FW] MISSION SUCCESS cube in box, sim t=11.9s
+[PHONE] >> a-1068,327,-591,265,0
+[PLANT] cube released INTO BOX at t=11.1s
+[FW] MISSION SUCCESS cube in box, sim t=12.1s
 [PHONE] ##SUCCESS received, firmware exit=0
