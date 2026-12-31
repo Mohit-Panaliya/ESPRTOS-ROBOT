@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESPRTOS-ROBOT — Interactive 3D Simulation</title>
+<style>
+  :root{
+    --bg:#0b1220; --panel:#111c30; --panel2:#16263f; --line:#233857;
+    --txt:#dbe7f5; --mut:#8aa3bf; --acc:#38bdf8; --acc2:#22c55e;
+    --warn:#f59e0b; --bad:#ef4444; --orange:#fb923c;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,Arial,sans-serif}
+  header{display:flex;align-items:center;gap:14px;padding:10px 16px;
+    background:linear-gradient(90deg,#0d1a2e,#122741);border-bottom:1px solid var(--line)}
+  header h1{font-size:17px;margin:0;letter-spacing:.4px}
+  header .sub{color:var(--mut);font-size:12px}
+  .pill{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .badge{font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;
+    background:#1e3a2f;color:#86efac;border:1px solid #2c5c47}
+  .badge.fault{background:#3f1d1d;color:#fca5a5;border-color:#7f2d2d}
+  .badge.warn{background:#3a2c10;color:#fcd34d;border-color:#7a5a1e}
+  main{display:grid;grid-template-columns:1fr 350px;height:calc(100vh - 52px)}
+  #view{position:relative;min-height:340px}
+  #view canvas{display:block}
+  .camrow{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap}
+  .hint{position:absolute;left:10px;bottom:10px;font-size:11px;color:var(--mut);
+    background:rgba(10,17,30,.75);padding:6px 10px;border-radius:8px;border:1px solid var(--line)}
+  aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:12px}
+  aside h2{font-size:13px;margin:14px 0 8px;color:var(--acc);letter-spacing:.6px;text-transform:uppercase}
+  aside h2:first-child{margin-top:2px}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+  button{background:#1d3355;color:var(--txt);border:1px solid #2d4a73;border-radius:8px;
+    padding:7px 11px;font-size:12.5px;cursor:pointer;font-weight:600}
+  button:hover{background:#26436e}
+  button:active{transform:translateY(1px)}
+  button.primary{background:#0369a1;border-color:#38bdf8}
+  button.primary:hover{background:#0284c7}
+  button.danger{background:#5b1f1f;border-color:#991b1b}
+  button:disabled{opacity:.45;cursor:default}
+  .btnrow{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+  .drivegrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:210px;margin:4px auto}
+  .drivegrid button{padding:12px 4px;font-size:15px}
+  .drivegrid .sp{visibility:hidden}
+  input[type=range]{width:100%;accent-color:var(--acc);margin:3px 0 8px}
+  label{font-size:12px;color:var(--mut);display:flex;justify-content:space-between}
+  label b{color:var(--txt);font-variant-numeric:tabular-nums}
+  .kv{display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0;border-bottom:1px dashed #1f3350}
+  .kv:last-child{border-bottom:none}
+  .kv b{font-variant-numeric:tabular-nums}
+  .bar{height:8px;background:#0b1626;border-radius:99px;overflow:hidden;margin:4px 0 8px;border:1px solid var(--line)}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#16a34a,#84cc16);width:90%}
+  .check{font-size:12.5px;padding:3px 0;color:var(--mut)}
+  .check.done{color:#86efac;font-weight:600}
+  .check.now{color:#fcd34d;font-weight:700}
+  #log{background:#08101e;border:1px solid var(--line);border-radius:10px;padding:8px 10px;
+    height:190px;overflow-y:auto;font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.5}
+  #log .tx{color:#7dd3fc} #log .rx{color:#86efac} #log .ev{color:#fcd34d;font-weight:700}
+  details img{width:100%;border-radius:8px;border:1px solid var(--line);margin:6px 0}
+  details summary{cursor:pointer;font-size:13px;color:var(--acc);font-weight:700;margin:4px 0}
+  .foot{font-size:11px;color:var(--mut);line-height:1.5}
+  @media (max-width:900px){
+    main{grid-template-columns:1fr;height:auto}
+    #view{height:52vh}
+    aside{border-left:none;border-top:1px solid var(--line)}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>ESPRTOS-ROBOT · Interactive 3D Simulation</h1>
+    <div class="sub">ESP32-S3 FreeRTOS rover + arm · smartphone brain (OpenBot protocol) · LeRobot hero task — drives the *same* core logic proven in <span style="color:#7dd3fc">firmware/host_sim</span></div>
+  </div>
+  <div class="pill">
+    <span class="badge" id="modeBadge">TELEOP</span>
+    <span class="badge warn" id="sonarBadge" style="display:none">SONAR INTERLOCK &lt;15 cm</span>
+  </div>
+</header>
+<main>
+  <section id="view">
+    <div class="camrow">
+      <button data-cam="orbit" class="primary">Orbit</button>
+      <button data-cam="chase">Chase</button>
+      <button data-cam="top">Top</button>
+      <button data-cam="phone">Phone cam</button>
+      <button data-cam="arm">Arm close-up</button>
+    </div>
+    <div class="hint">Drag = orbit · wheel = zoom · WASD / arrows = drive · sliders = arm · <b>Auto Mission</b> runs the proven hero task</div>
+  </section>
+
+  <aside>
+    <h2>Mission</h2>
+    <div class="card">
+      <div class="btnrow">
+        <button id="btnAuto" class="primary">▶ Auto Mission</button>
+        <button id="btnReset">Reset</button>
+        <button id="btnLink" class="danger">Kill phone link</button>
+      </div>
+      <div id="checklist">
+        <div class="check" data-step="drive">○ Drive to cube</div>
+        <div class="check" data-step="align">○ Align heading</div>
+        <div class="check" data-step="hover">○ Hover over cube</div>
+        <div class="check" data-step="grasp">○ Grasp cube</div>
+        <div class="check" data-step="carry">○ Carry to box</div>
+        <div class="check" data-step="drop">○ Drop in box</div>
+      </div>
+    </div>
+
+    <h2>Drive (hold keys / buttons)</h2>
+    <div class="card">
+      <div class="drivegrid">
+        <span class="sp"></span><button data-drive="fwd">▲</button><span class="sp"></span>
+        <button data-drive="left">◀</button><button data-drive="back">▼</button><button data-drive="right">▶</button>
+      </div>
+      <label>Speed cap <b><span id="spdVal">75</span>%</b></label>
+      <input type="range" id="speed" min="20" max="100" value="75">
+      <div class="foot">W/A/S/D or arrow keys work too. Sonar interlock blocks forward drive &lt;15 cm from the cube (firmware rule).</div>
+    </div>
+
+    <h2>Arm joints</h2>
+    <div class="card">
+      <label>Base yaw <b><span id="vYaw">0</span>°</b></label>
+      <input type="range" id="jYaw" min="-170" max="170" value="0">
+      <label>Shoulder <b><span id="vSh">62</span>°</b></label>
+      <input type="range" id="jSh" min="-90" max="90" value="62">
+      <label>Elbow <b><span id="vEl">-97</span>°</b></label>
+      <input type="range" id="jEl" min="-120" max="120" value="-97">
+      <label>Wrist <b><span id="vWr">35</span>°</b></label>
+      <input type="range" id="jWr" min="-90" max="90" value="35">
+      <label>Gripper <b><span id="vGrip">0</span>%</b></label>
+      <input type="range" id="jGrip" min="0" max="100" value="0">
+      <div class="btnrow">
+        <button data-pose="fold">Fold</button>
+        <button data-pose="hover">Hover cube</button>
+        <button data-pose="grasp">Grasp pose</button>
+        <button data-pose="carry">Carry to box</button>
+      </div>
+      <div class="foot">Poses are computed with the same 2-link IK as the C mission sim. Servos slew at 120°/s like the firmware.</div>
+    </div>
+
+    <h2>Telemetry (ESP → phone)</h2>
+    <div class="card">
+      <div class="kv"><span>Pose x / y</span><b id="tPose">0.000, 0.000 m</b></div>
+      <div class="kv"><span>Heading</span><b id="tHead">0.0°</b></div>
+      <div class="kv"><span>Sonar to cube</span><b id="tSonar">— cm</b></div>
+      <div class="kv"><span>Motors L / R (PWM)</span><b id="tMot">0 / 0</b></div>
+      <div class="kv"><span>Joints Y·S·E·W·G</span><b id="tJoints">0·62·-97·35·0°</b></div>
+      <div class="kv"><span>Cube state</span><b id="tCube">on floor</b></div>
+      <label style="margin-top:6px">Battery <b><span id="tVolt">12.40</span> V</b></label>
+      <div class="bar"><i id="tbatt"></i></div>
+    </div>
+
+    <h2>Protocol log (docs/PROTOCOL.md)</h2>
+    <div id="log"></div>
+
+    <h2>Forma model</h2>
+    <div class="card">
+      <details open>
+        <summary>Procedural Forma model — 123 parts (click to expand)</summary>
+        <img src="assets/forma_rover_detail.png" alt="Forma isometric render of the rover, arm, phone, cube and box">
+        <img src="assets/forma_rover_side.png" alt="Forma side render showing the posed arm">
+        <div class="foot">Rendered with Forma from the same dimensions as this page (chassis, lugged wheels, TB6612/ESP32-S3/PCA9685 boards, battery, phone, sonar, 5-DOF arm, bin + cube).
+        <br><a href="assets/rover.glb" download style="color:#38bdf8">⬇ rover.glb</a> (203 KB, 123 named parts — open in any glTF viewer)</div>
+      </details>
+      <div class="foot">Proven logic first: <span style="font-family:monospace">firmware/host_sim</span> self-test 24/24 + whole-mission sim <span style="font-family:monospace">MISSION SUCCESS</span>. This page mirrors that core (watchdog 500 ms, sonar interlock, slew limits) in JavaScript.</div>
+    </div>
+  </aside>
+</main>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ============ constants mirroring firmware (SPEC/PINOUT/mission_sim) ============ */
+const VMAX = 0.9, TRACK = 0.22, TAU = 0.12;
+const ARM_BASE_X = 0.08, ARM_BASE_Z = 0.18, L1 = 0.13, L2 = 0.18;
+const CUBE0 = { x: 1.05, y: 0.08 };
+const BOX = { x: 0.78, y: -0.18 };
+const STOP = { x: CUBE0.x - 0.27, y: CUBE0.y };
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const wrapA = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+
+/* ============ renderer / scene ============ */
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+view.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1626);
+scene.fog = new THREE.Fog(0x0d1626, 6, 14);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 60);
+camera.position.set(0.95, 0.78, 1.08);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0.3, 0.12, 0);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.495;
+
+scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x334155, 0.85));
+const sun = new THREE.DirectionalLight(0xffffff, 2.1);
+sun.position.set(2.2, 3.4, 1.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -1.8; sun.shadow.camera.right = 2.6;
+sun.shadow.camera.top = 1.8; sun.shadow.camera.bottom = -1.8;
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x9fc4ff, 0.5);
+fill.position.set(-2, 1.4, -2); scene.add(fill);
+
+/* ============ helpers ============ */
+const M = (c, r = 0.55, m = 0.08, e = 0x000000) =>
+  new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, emissive: e, emissiveIntensity: e ? 1 : 0 });
+function box(w, h, d, mat, x = 0, y = 0, z = 0, parent = scene) {
+  const ms = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  ms.position.set(x, y, z); ms.castShadow = true; ms.receiveShadow = true;
+  parent.add(ms); return ms;
+}
+function cyl(r, h, mat, x = 0, y = 0, z = 0, parent = scene, axis = 'y', seg = 24) {
+  const g = new THREE.CylinderGeometry(r, r, h, seg);
+  if (axis === 'z') g.rotateX(Math.PI / 2);
+  if (axis === 'x') g.rotateZ(Math.PI / 2);
+  const ms = new THREE.Mesh(g, mat);
+  ms.position.set(x, y, z); ms.castShadow = true; ms.receiveShadow = true;
+  parent.add(ms); return ms;
+}
+function sph(r, mat, x, y, z, parent) {
+  const ms = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat);
+  ms.position.set(x, y, z); ms.castShadow = true; parent.add(ms); return ms;
+}
+
+/* ============ environment ============ */
+const floor = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.03, 2.6),
+  M(0xb9bec8, 0.95, 0));
+floor.position.set(0.5, -0.015, 0); floor.receiveShadow = true; scene.add(floor);
+const grid = new THREE.GridHelper(3.2, 16, 0x5b6a82, 0x8b96ab);
+grid.position.set(0.5, 0.002, 0); grid.scale.z = 0.75; scene.add(grid);
+
+/* cube + bin */
+const cubeMesh = box(0.05, 0.05, 0.05, M(0xf97316, 0.45, 0, 0x431407), CUBE0.x, 0.025, -CUBE0.y);
+const cubeRing = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.0035, 10, 40),
+  M(0xfb923c, 0.4, 0, 0x7c2d12));
+cubeRing.rotation.x = Math.PI / 2; cubeRing.position.set(CUBE0.x, 0.004, -CUBE0.y); scene.add(cubeRing);
+const binMat = M(0x2563eb, 0.55), binRim = M(0x60a5fa, 0.4);
+box(0.2, 0.008, 0.2, binMat, BOX.x, 0.004, -BOX.y);
+box(0.008, 0.09, 0.2, binMat, BOX.x + 0.096, 0.053, -BOX.y);
+box(0.008, 0.09, 0.2, binMat, BOX.x - 0.096, 0.053, -BOX.y);
+box(0.2, 0.09, 0.008, binMat, BOX.x, 0.053, -BOX.y - 0.096);
+box(0.2, 0.09, 0.008, binMat, BOX.x, 0.053, -BOX.y + 0.096);
+box(0.016, 0.008, 0.216, binRim, BOX.x + 0.096, 0.102, -BOX.y);
+box(0.016, 0.008, 0.216, binRim, BOX.x - 0.096, 0.102, -BOX.y);
+box(0.216, 0.008, 0.016, binRim, BOX.x, 0.102, -BOX.y - 0.096);
+box(0.216, 0.008, 0.016, binRim, BOX.x, 0.102, -BOX.y + 0.096);
+
+/* sonar beam line */
+const beamGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+const beam = new THREE.Line(beamGeo, new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.8 }));
+beam.frustumCulled = false; scene.add(beam);
+
+/* ============ rover (mirrors Forma model dimensions) ============ */
+const rover = new THREE.Group(); scene.add(rover);
+const matBody = M(0x24262e, 0.5, 0.25), matDark = M(0x121216, 0.6, 0.2);
+const matDeck = M(0x0d0d12, 0.35, 0.6), matTyre = M(0x0a0a0c, 0.95, 0);
+const matHub = M(0x9aa0aa, 0.3, 0.85), matSteel = M(0xc8ccd4, 0.22, 0.9);
+const matWhite = M(0xf2f2f4, 0.35, 0.05), matServo = M(0x15151c, 0.45, 0.2);
+const matOrange = M(0xf97316, 0.45, 0, 0x431407);
+
+box(0.32, 0.06, 0.23, matBody, 0, 0.095, 0, rover);              /* chassis */
+box(0.28, 0.02, 0.2, matDark, 0, 0.055, 0, rover);               /* skid */
+box(0.3, 0.012, 0.21, matDeck, 0, 0.132, 0, rover);              /* deck */
+box(0.02, 0.03, 0.24, matDark, 0.17, 0.07, 0, rover);            /* bumper */
+box(0.006, 0.012, 0.24, matOrange, 0.183, 0.07, 0, rover);       /* bumper strip */
+box(0.015, 0.04, 0.18, matDark, -0.165, 0.09, 0, rover);         /* rear panel */
+for (const s of [-1, 1]) for (let i = 0; i < 3; i++)
+  box(0.08, 0.007, 0.004, M(0x050507, 0.8), -0.08, 0.085 + i * 0.013, s * 0.116, rover);
+
+/* wheels (spin pivots) */
+function makeWheel(zSide) {
+  const pivot = new THREE.Group();
+  pivot.position.set(-0.02, 0.048, zSide);
+  rover.add(pivot);
+  cyl(0.048, 0.028, matTyre, 0, 0, 0, pivot, 'z', 28);
+  cyl(0.024, 0.032, matHub, 0, 0, 0, pivot, 'z', 20);
+  cyl(0.01, 0.037, matSteel, 0, 0, 0, pivot, 'z', 16);
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3;
+    const lug = box(0.011, 0.016, 0.03, matTyre, Math.cos(a) * 0.048, Math.sin(a) * 0.048, 0, pivot);
+    lug.rotation.z = a + Math.PI / 2;
+  }
+  return pivot;
+}
+const wheelL = makeWheel(-0.125), wheelR = makeWheel(0.125); /* L = -z (sim +y) */
+box(0.07, 0.07, 0.03, M(0x383b45, 0.4, 0.7), -0.02, 0.07, -0.095, rover);
+box(0.07, 0.07, 0.03, M(0x383b45, 0.4, 0.7), -0.02, 0.07, 0.095, rover);
+cyl(0.022, 0.05, M(0x7a7f8c, 0.3, 0.85), -0.02, 0.07, -0.072, rover, 'z');
+cyl(0.022, 0.05, M(0x7a7f8c, 0.3, 0.85), -0.02, 0.07, 0.072, rover, 'z');
+/* caster */
+box(0.01, 0.05, 0.006, matSteel, 0.13, 0.035, -0.016, rover);
+box(0.01, 0.05, 0.006, matSteel, 0.13, 0.035, 0.016, rover);
+cyl(0.018, 0.012, matTyre, 0.14, 0.018, 0, rover, 'z', 20);
+
+/* deck electronics */
+box(0.11, 0.035, 0.075, M(0x1a1e4a, 0.5), -0.09, 0.156, -0.05, rover);   /* battery (sim y +0.05 -> z -0.05) */
+box(0.09, 0.004, 0.055, M(0xfacc15, 0.5), -0.09, 0.175, -0.05, rover);   /* batt label */
+box(0.062, 0.004, 0.051, M(0x5b2d8e, 0.45), 0.04, 0.142, 0.065, rover);  /* ESP32-S3 */
+box(0.013, 0.003, 0.013, M(0x0d0d12, 0.4), 0.04, 0.146, 0.06, rover);
+box(0.05, 0.004, 0.045, M(0xa31616, 0.45), -0.03, 0.142, 0.07, rover);   /* TB6612 */
+box(0.012, 0.003, 0.012, M(0x0d0d12, 0.4), -0.03, 0.146, 0.07, rover);
+box(0.062, 0.003, 0.025, M(0x1450c8, 0.45), 0.07, 0.141, -0.075, rover); /* PCA9685 */
+box(0.022, 0.004, 0.018, M(0x0d7040, 0.45), -0.06, 0.142, 0.03, rover);  /* buck */
+cyl(0.006, 0.013, M(0x141c59, 0.4), 0.11, 0.15, -0.088, rover);
+cyl(0.006, 0.013, M(0x141c59, 0.4), 0.11, 0.15, 0.045, rover);
+for (const [sx, sz] of [[0.135, -0.09], [0.135, 0.09], [-0.135, -0.09], [-0.135, 0.09]])
+  cyl(0.004, 0.004, matSteel, sx, 0.14, sz, rover, 'y', 12);
+/* battery wires */
+function wireTube(points, r, mat, parent) {
+  const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+  const ms = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, r, 8), mat);
+  ms.castShadow = true; parent.add(ms); return ms;
+}
+wireTube([[-0.05, 0.16, -0.03], [-0.045, 0.15, 0.02], [-0.03, 0.148, 0.055]], 0.0035, M(0xd92222, 0.6), rover);
+wireTube([[-0.06, 0.16, -0.04], [-0.055, 0.15, 0.01], [-0.045, 0.148, 0.05]], 0.0035, M(0x0d0d10, 0.6), rover);
+
+/* sonar + LEDs */
+box(0.018, 0.025, 0.055, M(0x1450c8, 0.45), 0.165, 0.115, 0, rover);
+cyl(0.009, 0.012, matSteel, 0.178, 0.115, -0.014, rover, 'x');
+cyl(0.009, 0.012, matSteel, 0.178, 0.115, 0.014, rover, 'x');
+box(0.006, 0.008, 0.09, M(0xffffff, 0.3, 0, 0xfff6d8), 0.163, 0.138, 0, rover);
+sph(0.006, M(0xf59e0b, 0.4, 0, 0xd97706), 0.165, 0.115, -0.085, rover);
+sph(0.006, M(0xf59e0b, 0.4, 0, 0xd97706), 0.165, 0.115, 0.085, rover);
+sph(0.006, M(0xef4444, 0.4, 0, 0xb91c1c), -0.168, 0.11, -0.07, rover);
+sph(0.006, M(0xef4444, 0.4, 0, 0xb91c1c), -0.168, 0.11, 0.07, rover);
+
+/* phone on rear mount, screen canvas texture */
+box(0.04, 0.01, 0.04, matDark, -0.11, 0.144, 0, rover);
+box(0.014, 0.12, 0.014, matDark, -0.11, 0.205, 0, rover);
+const phoneGroup = new THREE.Group();
+phoneGroup.position.set(-0.115, 0.295, 0);
+phoneGroup.rotation.z = -16 * D2R; /* top leaning back (matches Forma rot) */
+rover.add(phoneGroup);
+box(0.008, 0.158, 0.078, M(0x0d0d14, 0.25, 0.4), 0, 0, 0, phoneGroup);
+const scrCanvas = document.createElement('canvas'); scrCanvas.width = 256; scrCanvas.height = 512;
+const scrCtx = scrCanvas.getContext('2d');
+const scrTex = new THREE.CanvasTexture(scrCanvas);
+scrTex.colorSpace = THREE.SRGBColorSpace;
+const scrMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.148),
+  new THREE.MeshBasicMaterial({ map: scrTex }));
+scrMesh.position.x = 0.0045; scrMesh.rotation.y = Math.PI / 2;
+phoneGroup.add(scrMesh);
+box(0.012, 0.03, 0.01, matDark, 0, -0.025, -0.046, phoneGroup);
+box(0.012, 0.03, 0.01, matDark, 0, -0.025, 0.046, phoneGroup);
+wireTube([[-0.105, 0.225, 0], [-0.09, 0.18, 0.03], [-0.05, 0.15, 0.055], [0.02, 0.146, 0.062]], 0.0035, M(0x0d0d10, 0.6), rover);
+
+/* arm hierarchy */
+const yawG = new THREE.Group(); yawG.position.set(-0.01, 0.205, 0.01); rover.add(yawG);
+cyl(0.037, 0.008, matDark, -0.01, 0.142, 0.01, rover);
+box(0.045, 0.035, 0.045, matServo, -0.01, 0.164, 0.01, rover);
+cyl(0.026, 0.02, matDark, 0, -0.013, 0, yawG);
+const shoulderG = new THREE.Group(); yawG.add(shoulderG);
+cyl(0.021, 0.04, matServo, 0, 0, 0, shoulderG, 'z');
+box(L1, 0.032, 0.028, matWhite, L1 / 2, 0, 0, shoulderG);
+const elbowG = new THREE.Group(); elbowG.position.set(L1, 0, 0); shoulderG.add(elbowG);
+cyl(0.019, 0.038, matServo, 0, 0, 0, elbowG, 'z');
+box(0.13, 0.028, 0.024, matWhite, 0.065, 0, 0, elbowG);
+const wristG = new THREE.Group(); wristG.position.set(0.13, 0, 0); elbowG.add(wristG);
+cyl(0.016, 0.034, matServo, 0, 0, 0, wristG, 'z');
+box(0.05, 0.02, 0.036, matOrange, 0.025, 0, 0, wristG);
+const tipObj = new THREE.Object3D(); tipObj.position.set(0.05, 0, 0); wristG.add(tipObj);
+function makeFinger(side) {
+  const g = new THREE.Group(); g.position.set(0.05, 0, side * 0.01); wristG.add(g);
+  box(0.045, 0.016, 0.007, matDark, 0.022, 0, 0, g);
+  const tip = box(0.032, 0.014, 0.007, matDark, 0.052, -0.008, 0, g);
+  tip.rotation.z = -55 * D2R;
+  return g;
+}
+const fingerL = makeFinger(-1), fingerR = makeFinger(1);
+wireTube([[0, 0, 0], [0.05, 0.05, 0.02], [0.12, 0.09, 0.02]], 0.003, M(0x0d0d10, 0.6), shoulderG)
+  .position.set(0, 0, -0.022);
+
+/* ============ simulation state (mirrors C mission_sim) ============ */
+const S = {
+  pose: { x: 0, y: 0, th: 0 },
+  motorAct: { l: 0, r: 0 },
+  motorTgt: { l: 0, r: 0 },
+  jointsAct: { yaw: 0, sh: 62, el: -97, wr: 35, grip: 0 },
+  jointsTgt: { yaw: 0, sh: 62, el: -97, wr: 35, grip: 0 },
+  battery: 12.4,
+  cube: { x: CUBE0.x, y: CUBE0.y, z: 0.025 },
+  grasped: false, inBox: false,
+  mode: 'TELEOP', fault: null, linkAlive: true, lastCmdMs: performance.now(),
+  speedCap: 0.75,
+};
+function cubeRelRobot() {
+  const dx = S.cube.x - S.pose.x, dy = S.cube.y - S.pose.y;
+  return {
+    fwd: dx * Math.cos(S.pose.th) + dy * Math.sin(S.pose.th),
+    lat: -dx * Math.sin(S.pose.th) + dy * Math.cos(S.pose.th),
+  };
+}
+function sonarCm() {
+  if (S.grasped || S.inBox) return 999;
+  const r = cubeRelRobot();
+  return (r.fwd > 0 && Math.abs(r.lat) < 0.12) ? Math.round(r.fwd * 100) : 999;
+}
+function ik(tx, ty, tz, grip01) {
+  const rx = tx - ARM_BASE_X, ry = ty;
+  const yaw = Math.atan2(ry, rx);
+  const X = Math.hypot(rx, ry), Z = tz - ARM_BASE_Z;
+  const D = clamp((X * X + Z * Z - L1 * L1 - L2 * L2) / (2 * L1 * L2), -1, 1);
+  const el = -Math.acos(D);
+  const sh = Math.atan2(Z, X) - Math.atan2(L2 * Math.sin(el), L1 + L2 * Math.cos(el));
+  return {
+    yaw: yaw * R2D, sh: sh * R2D, el: el * R2D,
+    wr: clamp(-(sh + el) * R2D, -90, 90), grip: grip01 * 100,
+  };
+}
+function setPose(p) {
+  S.jointsTgt.yaw = clamp(p.yaw ?? S.jointsTgt.yaw, -170, 170);
+  S.jointsTgt.sh = clamp(p.sh ?? S.jointsTgt.sh, -90, 90);
+  S.jointsTgt.el = clamp(p.el ?? S.jointsTgt.el, -120, 120);
+  S.jointsTgt.wr = clamp(p.wr ?? S.jointsTgt.wr, -90, 90);
+  S.jointsTgt.grip = clamp(p.grip ?? S.jointsTgt.grip, 0, 100);
+  reflectSliders();
+}
+
+/* ============ protocol log + phone screen ============ */
+const logEl = document.getElementById('log');
+let lastLogTx = '';
+function logLine(cls, text) {
+  const d = document.createElement('div');
+  d.className = cls; d.textContent = text;
+  logEl.appendChild(d);
+  while (logEl.children.length > 140) logEl.removeChild(logEl.firstChild);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function logTx(text) {
+  if (text !== lastLogTx) { logLine('tx', '>> ' + text); lastLogTx = text; }
+}
+function drawPhoneScreen() {
+  const c = scrCtx, W = 256, H = 512;
+  const g = c.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0e2a3d'); g.addColorStop(0.55, '#155e75'); g.addColorStop(1, '#134e4a');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  /* floor horizon */
+  c.strokeStyle = 'rgba(255,255,255,.25)';
+  for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(0, 300 + i * 42); c.lineTo(W, 300 + i * 42); c.stroke(); }
+  /* cube marker from relative pose */
+  const r = cubeRelRobot();
+  if (!S.inBox) {
+    const bx = clamp(W / 2 + r.lat * 320, 18, W - 18);
+    const bs = clamp(900 / Math.max(30, r.fwd * 100), 10, 74);
+    const by = clamp(330 - r.fwd * 120, 180, 430);
+    c.fillStyle = '#fb923c'; c.fillRect(bx - bs / 2, by - bs / 2, bs, bs);
+    c.fillStyle = 'rgba(255,255,255,.85)'; c.font = 'bold 15px monospace';
+    c.fillText(S.grasped ? 'CUBE HELD' : 'CUBE', bx - bs / 2, by - bs / 2 - 8);
+  } else {
+    c.fillStyle = '#86efac'; c.font = 'bold 26px monospace'; c.fillText('IN BOX ✓', 58, 270);
+  }
+  c.fillStyle = 'rgba(255,255,255,.92)'; c.font = 'bold 19px monospace';
+  c.fillText('ESPRTOS ' + S.mode, 14, 34);
+  c.font = '16px monospace';
+  c.fillText('sonar ' + (sonarCm() >= 900 ? '---' : sonarCm() + 'cm'), 14, 60);
+  c.fillText('batt ' + S.battery.toFixed(2) + 'V', 14, 84);
+  c.fillText('grip ' + Math.round(S.jointsAct.grip) + '%', 14, 108);
+  if (S.fault) { c.fillStyle = '#f87171'; c.font = 'bold 22px monospace'; c.fillText('FAULT', 80, 470); }
+  scrTex.needsUpdate = true;
+}
+
+/* ============ controls ============ */
+const $ = id => document.getElementById(id);
+const sliderIds = { yaw: 'jYaw', sh: 'jSh', el: 'jEl', wr: 'jWr', grip: 'jGrip' };
+const labelIds = { yaw: 'vYaw', sh: 'vSh', el: 'vEl', wr: 'vWr', grip: 'vGrip' };
+function reflectSliders() {
+  for (const k in sliderIds) {
+    $(sliderIds[k]).value = S.jointsTgt[k];
+    $(labelIds[k]).textContent = Math.round(S.jointsTgt[k]);
+  }
+}
+for (const k in sliderIds) {
+  $(sliderIds[k]).addEventListener('input', e => {
+    cancelAuto('manual arm input');
+    S.jointsTgt[k] = parseFloat(e.target.value);
+    $(labelIds[k]).textContent = Math.round(S.jointsTgt[k]);
+  });
+}
+$('speed').addEventListener('input', e => {
+  S.speedCap = e.target.value / 100;
+  $('spdVal').textContent = e.target.value;
+});
+
+/* drive keys + hold buttons */
+const held = new Set();
+const keyMap = { KeyW: 'fwd', ArrowUp: 'fwd', KeyS: 'back', ArrowDown: 'back',
+                 KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
+addEventListener('keydown', e => {
+  if (keyMap[e.code]) { held.add(keyMap[e.code]); cancelAuto('manual drive'); e.preventDefault(); }
+});
+addEventListener('keyup', e => { if (keyMap[e.code]) held.delete(keyMap[e.code]); });
+document.querySelectorAll('[data-drive]').forEach(b => {
+  const k = b.dataset.drive;
+  b.addEventListener('pointerdown', e => { held.add(k); cancelAuto('manual drive'); e.preventDefault(); });
+  const off = () => held.delete(k);
+  b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
+});
+
+/* camera presets */
+let camMode = 'orbit';
+document.querySelectorAll('[data-cam]').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('[data-cam]').forEach(x => x.classList.remove('primary'));
+    b.classList.add('primary');
+    camMode = b.dataset.cam;
+    controls.enabled = camMode === 'orbit';
+  });
+});
+
+/* poses via IK (relative to current pose) */
+function poseTargets(kind) {
+  const r = cubeRelRobot();
+  const dx = BOX.x - S.pose.x, dy = BOX.y - S.pose.y;
+  const boxRel = {
+    fwd: dx * Math.cos(S.pose.th) + dy * Math.sin(S.pose.th),
+    lat: -dx * Math.sin(S.pose.th) + dy * Math.cos(S.pose.th),
+  };
+  if (kind === 'fold') return { yaw: 0, sh: -45, el: 90, wr: 0, grip: S.jointsTgt.grip };
+  if (kind === 'hover') return ik(r.fwd, r.lat, 0.17, S.jointsTgt.grip / 100);
+  if (kind === 'grasp') return ik(r.fwd, r.lat, 0.035, 1);
+  if (kind === 'carry') return ik(boxRel.fwd, boxRel.lat, 0.17, S.jointsTgt.grip / 100);
+  return {};
+}
+document.querySelectorAll('[data-pose]').forEach(b => {
+  b.addEventListener('click', () => { cancelAuto('manual pose'); setPose(poseTargets(b.dataset.pose)); });
+});
+
+/* ============ autopilot (mirrors mission_sim phone) ============ */
+const auto = { active: false, phase: 'drive', t: 0 };
+const stepEls = {};
+document.querySelectorAll('#checklist .check').forEach(el => stepEls[el.dataset.step] = el);
+function setStep(name, cls) { stepEls[name].className = 'check ' + cls; }
+function resetSteps() { for (const k in stepEls) stepEls[k].className = 'check'; }
+
+function jointsClose(tol) {
+  return ['yaw', 'sh', 'el', 'wr'].every(k => Math.abs(S.jointsAct[k] - S.jointsTgt[k]) <= tol);
+}
+function cancelAuto(why) {
+  if (!auto.active) return;
+  auto.active = false;
+  logLine('ev', 'AUTOPILOT off: ' + why);
+}
+$('btnAuto').addEventListener('click', () => {
+  if (S.fault) { logLine('ev', 'FAULT active — reconnect link first'); return; }
+  Object.assign(S.pose, { x: 0, y: 0, th: 0 });
+  S.inBox = false; S.grasped = false;
+  S.cube = { x: CUBE0.x, y: CUBE0.y, z: 0.025 };
+  S.battery = 12.4;
+  setPose({ yaw: 0, sh: -45, el: 90, wr: 0, grip: 0 });
+  auto.active = true; auto.phase = 'drive'; auto.t = 0;
+  resetSteps(); setStep('drive', 'now');
+  logLine('ev', 'AUTOPILOT start: drive to cube');
+});
+$('btnReset').addEventListener('click', () => {
+  cancelAuto('reset');
+  Object.assign(S.pose, { x: 0, y: 0, th: 0 });
+  S.motorAct = { l: 0, r: 0 }; S.motorTgt = { l: 0, r: 0 };
+  S.cube = { x: CUBE0.x, y: CUBE0.y, z: 0.025 };
+  S.grasped = false; S.inBox = false; S.battery = 12.4;
+  S.fault = null; S.linkAlive = true; S.lastCmdMs = performance.now();
+  setPose({ yaw: 0, sh: 62, el: -97, wr: 35, grip: 0 });
+  resetSteps();
+  $('btnLink').textContent = 'Kill phone link';
+  logLine('ev', 'reset to start pose');
+});
+$('btnLink').addEventListener('click', () => {
+  S.linkAlive = !S.linkAlive;
+  $('btnLink').textContent = S.linkAlive ? 'Kill phone link' : 'Reconnect phone link';
+  if (S.linkAlive) { S.fault = null; S.lastCmdMs = performance.now(); logLine('ev', 'link reconnected, TELEOP restored'); }
+  else logLine('ev', 'phone link killed — watch the 500 ms watchdog…');
+});
+
+function autoStep(dt) {
+  if (!auto.active) return;
+  auto.t += dt;
+  const dx = STOP.x - S.pose.x, dy = STOP.y - S.pose.y;
+  const dist = Math.hypot(dx, dy);
+  const r = cubeRelRobot();
+  switch (auto.phase) {
+    case 'drive': {
+      const herr = wrapA(Math.atan2(dy, dx) - S.pose.th);
+      const base = clamp(dist * 450, 0, 130);
+      const turn = clamp(herr * 120, -70, 70);
+      S.motorTgt.l = clamp(base - turn, -200, 200);
+      S.motorTgt.r = clamp(base + turn, -200, 200);
+      if (dist < 0.03) {
+        S.motorTgt.l = S.motorTgt.r = 0;
+        auto.phase = 'align'; auto.t = 0;
+        setStep('drive', 'done'); setStep('align', 'now');
+        logLine('rx', '<< arrived (odometry), aligning heading');
+      }
+      break;
+    }
+    case 'align': {
+      const herr0 = wrapA(0 - S.pose.th);
+      if (Math.abs(herr0) < 0.05) {
+        S.motorTgt.l = S.motorTgt.r = 0;
+        setPose(ik(r.fwd, r.lat, 0.17, 0));
+        auto.phase = 'hover'; auto.t = 0;
+        setStep('align', 'done'); setStep('hover', 'now');
+        logLine('rx', '<< aligned, hover over cube');
+      } else {
+        const t = clamp(herr0 * 160, -90, 90);
+        S.motorTgt.l = clamp(-t, -120, 120); S.motorTgt.r = clamp(t, -120, 120);
+      }
+      break;
+    }
+    case 'hover':
+      S.motorTgt.l = S.motorTgt.r = 0;
+      if (auto.t > 0.4 && jointsClose(4)) {
+        setPose(ik(r.fwd, r.lat, 0.035, 0));
+        auto.phase = 'approach'; auto.t = 0;
+        logLine('rx', '<< hover reached, descending');
+      }
+      break;
+    case 'approach':
+      if (auto.t > 0.4 && jointsClose(4)) {
+        setPose({ grip: 100 });
+        auto.phase = 'close'; auto.t = 0;
+        setStep('hover', 'done'); setStep('grasp', 'now');
+        logLine('rx', '<< at cube, closing gripper');
+      }
+      break;
+    case 'close':
+      if (auto.t > 1.2) {
+        setPose(ik(r.fwd, r.lat, 0.17, 1));
+        auto.phase = 'lift'; auto.t = 0;
+        logLine('rx', '<< grip closed, lifting');
+      }
+      break;
+    case 'lift':
+      if (auto.t > 0.4 && jointsClose(4)) {
+        const bx = BOX.x - S.pose.x, by = BOX.y - S.pose.y;
+        const bf = bx * Math.cos(S.pose.th) + by * Math.sin(S.pose.th);
+        const bl = -bx * Math.sin(S.pose.th) + by * Math.cos(S.pose.th);
+        setPose(ik(bf, bl, 0.17, 1));
+        auto.phase = 'carry'; auto.t = 0;
+        setStep('grasp', 'done'); setStep('carry', 'now');
+        logLine('rx', '<< lifted, carrying to box');
+      }
+      break;
+    case 'carry':
+      if (auto.t > 0.4 && jointsClose(4)) {
+        setPose({ grip: 0 });
+        auto.phase = 'drop'; auto.t = 0;
+        logLine('rx', '<< over box, releasing');
+      }
+      break;
+    case 'drop':
+      if (auto.t > 1.0) {
+        auto.active = false; auto.phase = 'done';
+        if (S.inBox) {
+          setStep('carry', 'done'); setStep('drop', 'done');
+          logLine('ev', 'MISSION SUCCESS — cube in box (mirrors C mission_sim)');
+        } else {
+          setStep('drop', '');
+          logLine('ev', 'drop missed the box — try Reset and adjust pose');
+        }
+      }
+      break;
+  }
+}
+
+/* ============ main loop ============ */
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+let lastT = performance.now(), uiAcc = 0, scrAcc = 0, teleAcc = 0;
+const tipV = new THREE.Vector3();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const now = performance.now();
+  let dt = (now - lastT) / 1000; lastT = now;
+  dt = Math.min(dt, 0.05);
+
+  /* --- commands --- */
+  if (!auto.active) {
+    let l = 0, r = 0;
+    const spd = 170 * S.speedCap + 40;
+    if (held.has('fwd')) { l += spd; r += spd; }
+    if (held.has('back')) { l -= spd * 0.7; r -= spd * 0.7; }
+    if (held.has('left')) { l -= 95; r += 95; }
+    if (held.has('right')) { l += 95; r -= 95; }
+    S.motorTgt.l = clamp(l, -255, 255); S.motorTgt.r = clamp(r, -255, 255);
+  }
+  autoStep(dt);
+
+  /* heartbeat / watchdog (firmware rule) */
+  if (S.linkAlive && !S.fault) S.lastCmdMs = now;
+  if (S.linkAlive && now - S.lastCmdMs > 500 && !S.fault) { /* cannot happen while alive */ }
+  if (!S.linkAlive && !S.fault && now - S.lastCmdMs > 500) {
+    S.fault = 'WATCHDOG'; S.motorTgt.l = S.motorTgt.r = 0;
+    cancelAuto('watchdog FAULT');
+    logLine('ev', '<< tfault — heartbeat lost >500 ms, motors 0');
+  }
+
+  /* --- shaped outputs: cap -> sonar interlock -> slew (mirrors core) --- */
+  const sonar = sonarCm();
+  let desL = S.fault ? 0 : S.motorTgt.l * S.speedCap;
+  let desR = S.fault ? 0 : S.motorTgt.r * S.speedCap;
+  if (sonar < 15) { if (desL > 0) desL = 0; if (desR > 0) desR = 0; }
+  const mSlew = 1500 * dt, aSlew = 120 * dt;
+  const slew = (cur, tgt, mx) => cur + clamp(tgt - cur, -mx, mx);
+  S.motorAct.l = slew(S.motorAct.l, desL, mSlew);
+  S.motorAct.r = slew(S.motorAct.r, desR, mSlew);
+  for (const k of ['yaw', 'sh', 'el', 'wr', 'grip'])
+    S.jointsAct[k] = slew(S.jointsAct[k], S.jointsTgt[k], aSlew);
+
+  /* --- plant: differential kinematics --- */
+  const vl = S.motorAct.l / 255 * VMAX, vr = S.motorAct.r / 255 * VMAX;
+  const v = (vl + vr) / 2, om = (vr - vl) / TRACK;
+  const mid = S.pose.th + om * dt / 2;
+  S.pose.x += Math.cos(mid) * v * dt;
+  S.pose.y += Math.sin(mid) * v * dt;
+  S.pose.th = wrapA(S.pose.th + om * dt);
+  S.battery = Math.max(9.0, S.battery - dt * (0.004 + Math.abs(v) * 0.02));
+
+  /* --- apply to meshes --- */
+  rover.position.set(S.pose.x, 0, -S.pose.y);
+  rover.rotation.y = S.pose.th;
+  wheelL.rotation.z -= (vl / 0.048) * dt;
+  wheelR.rotation.z -= (vr / 0.048) * dt;
+  yawG.rotation.y = S.jointsAct.yaw * D2R; /* sim +yaw (left) = three rotation.y+ (fwd -> -Z = left) */
+  shoulderG.rotation.z = S.jointsAct.sh * D2R;
+  elbowG.rotation.z = S.jointsAct.el * D2R;
+  wristG.rotation.z = S.jointsAct.wr * D2R;
+  const open = (100 - S.jointsAct.grip) / 100; /* 1 = open */
+  fingerL.position.z = -(0.008 + open * 0.016);
+  fingerR.position.z = (0.008 + open * 0.016);
+
+  /* --- grasp / drop physics (tip world) --- */
+  scene.updateMatrixWorld(true);
+  tipObj.getWorldPosition(tipV);
+  const gripOn = S.jointsAct.grip >= 80;
+  if (!S.grasped && !S.inBox && gripOn) {
+    const hd = Math.hypot(tipV.x - S.cube.x, tipV.z - (-S.cube.y));
+    if (hd < 0.04 && tipV.y > 0.005 && tipV.y < 0.08) {
+      S.grasped = true;
+      logLine('ev', '<< [PLANT] GRASPED cube, tip=(' + tipV.x.toFixed(3) + ',' + tipV.y.toFixed(3) + ')');
+    }
+  }
+  if (S.grasped) {
+    S.cube.x = tipV.x; S.cube.y = -tipV.z; S.cube.z = Math.max(0.025, tipV.y - 0.025);
+    if (S.jointsAct.grip < 20) {
+      S.grasped = false;
+      const inBoxArea = Math.abs(tipV.x - BOX.x) < 0.09 && Math.abs(-tipV.z - BOX.y) < 0.09;
+      if (inBoxArea) {
+        S.inBox = true; S.cube = { x: BOX.x, y: BOX.y, z: 0.05 };
+        logLine('ev', '<< [PLANT] cube released INTO BOX');
+      } else {
+        S.cube.z = 0.025;
+        logLine('ev', '<< [PLANT] cube dropped outside box at (' + tipV.x.toFixed(2) + ',' + (-tipV.z).toFixed(2) + ')');
+      }
+    }
+  }
+  cubeMesh.position.set(S.cube.x, S.cube.z, -S.cube.y);
+  cubeRing.position.set(S.inBox ? BOX.x : CUBE0.x, 0.004, S.inBox ? -BOX.y : -CUBE0.y);
+
+  /* sonar beam visual */
+  const bp = beamGeo.attributes.position;
+  const sx = S.pose.x + Math.cos(S.pose.th) * 0.18, sy = 0.115, sz = -(S.pose.y + Math.sin(S.pose.th) * 0.18);
+  bp.setXYZ(0, sx, sy, sz);
+  const hit = Math.min(sonar, 120) / 100;
+  bp.setXYZ(1, sx + Math.cos(S.pose.th) * hit, sy, sz - Math.sin(S.pose.th) * hit);
+  bp.needsUpdate = true;
+  beam.material.color.set(sonar < 15 ? 0xef4444 : 0x67e8f9);
+
+  /* --- protocol log (deduped command stream) --- */
+  if (S.linkAlive && !S.fault) {
+    if (auto.active || held.size) {
+      logTx('c' + Math.round(S.motorTgt.l) + ',' + Math.round(S.motorTgt.r));
+    }
+  }
+
+  /* --- cameras --- */
+  if (camMode === 'chase') {
+    const back = new THREE.Vector3(-Math.cos(S.pose.th), 0, Math.sin(S.pose.th)).multiplyScalar(0.85);
+    camera.position.set(S.pose.x + back.x, 0.55, -S.pose.y + back.z);
+    camera.lookAt(S.pose.x, 0.12, -S.pose.y);
+  } else if (camMode === 'top') {
+    camera.position.set(S.pose.x + 0.3, 2.4, -S.pose.y);
+    camera.lookAt(S.pose.x, 0, -S.pose.y);
+  } else if (camMode === 'phone') {
+    phoneGroup.getWorldPosition(tipV);
+    camera.position.copy(tipV).add(new THREE.Vector3(-Math.cos(S.pose.th), 0.06, Math.sin(S.pose.th)).multiplyScalar(0.05));
+    camera.lookAt(S.pose.x + Math.cos(S.pose.th) * 1.2, 0.05, -(S.pose.y + Math.sin(S.pose.th) * 1.2));
+  } else if (camMode === 'arm') {
+    tipObj.getWorldPosition(tipV);
+    camera.position.set(tipV.x + 0.45, tipV.y + 0.35, tipV.z + 0.45);
+    camera.lookAt(tipV.x, tipV.y, tipV.z);
+  } else {
+    controls.update();
+  }
+
+  /* --- HUD @10 Hz, screen @5 Hz, telemetry log @2 Hz --- */
+  uiAcc += dt; scrAcc += dt; teleAcc += dt;
+  if (uiAcc > 0.1) {
+    uiAcc = 0;
+    $('tPose').textContent = S.pose.x.toFixed(3) + ', ' + S.pose.y.toFixed(3) + ' m';
+    $('tHead').textContent = (S.pose.th * R2D).toFixed(1) + '°';
+    $('tSonar').textContent = sonar >= 900 ? '--- cm' : sonar + ' cm';
+    $('tMot').textContent = Math.round(S.motorAct.l) + ' / ' + Math.round(S.motorAct.r);
+    $('tJoints').textContent =
+      [S.jointsAct.yaw, S.jointsAct.sh, S.jointsAct.el, S.jointsAct.wr, S.jointsAct.grip]
+        .map(x => Math.round(x)).join('·') + '°';
+    $('tCube').textContent = S.inBox ? 'in box ✓' : S.grasped ? 'held by gripper' : 'on floor';
+    $('tVolt').textContent = S.battery.toFixed(2);
+    $('tbatt').style.width = clamp((S.battery - 9) / 3.6 * 100, 2, 100) + '%';
+    const badge = $('modeBadge');
+    if (S.fault) { badge.textContent = 'FAULT: ' + S.fault; badge.className = 'badge fault'; }
+    else { badge.textContent = auto.active ? 'AUTOPILOT' : S.linkAlive ? 'TELEOP' : 'LINK DOWN'; badge.className = 'badge' + (S.linkAlive ? '' : ' warn'); }
+    $('sonarBadge').style.display = sonar < 15 ? '' : 'none';
+  }
+  if (scrAcc > 0.2) { scrAcc = 0; drawPhoneScreen(); }
+  if (teleAcc > 0.5) {
+    teleAcc = 0;
+    if (S.linkAlive) {
+      logLine('rx', '<< v' + S.battery.toFixed(2) + '  w' +
+        Math.round(S.motorAct.l / 255 * 320) + ',' + Math.round(S.motorAct.r / 255 * 320) +
+        '  s' + (sonar >= 900 ? '300' : sonar) +
+        '  j' + Math.round(S.jointsAct.sh * 10) + ',' + Math.round(S.jointsAct.el * 10) + ',e');
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+reflectSliders();
+logLine('ev', 'ESPRTOS sim ready — TELEOP, heartbeat 100 ms, watchdog 500 ms');
+logLine('rx', '<< fESPRTOS_V1:v:i:s:b:wf:wb:lf:j100:');
+drawPhoneScreen();
+animate();
+if (new URLSearchParams(location.search).has('auto')) {
+  setTimeout(() => document.getElementById('btnAuto').click(), 600);
+}
+</script>
+</body>
+</html>
