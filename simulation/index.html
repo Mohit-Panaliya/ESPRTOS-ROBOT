@@ -365,9 +365,10 @@ box(0.012, 0.03, 0.01, matDark, 0, -0.025, 0.046, phoneGroup);
 wireTube([[-0.105, 0.225, 0], [-0.09, 0.18, 0.03], [-0.05, 0.15, 0.055], [0.02, 0.146, 0.062]], 0.0035, M(0x0d0d10, 0.6), rover);
 
 /* arm hierarchy */
-const yawG = new THREE.Group(); yawG.position.set(-0.01, 0.205, 0.01); rover.add(yawG);
-cyl(0.037, 0.008, matDark, -0.01, 0.142, 0.01, rover);
-box(0.045, 0.035, 0.045, matServo, -0.01, 0.164, 0.01, rover);
+/* arm base at (ARM_BASE_X=0.08 fwd, ARM_BASE_Z=0.18 up) — must match IK constants */
+const yawG = new THREE.Group(); yawG.position.set(0.08, 0.18, 0); rover.add(yawG);
+cyl(0.037, 0.008, matDark, 0.08, 0.142, 0, rover);
+box(0.045, 0.035, 0.045, matServo, 0.08, 0.164, 0, rover);
 cyl(0.026, 0.02, matDark, 0, -0.013, 0, yawG);
 const shoulderG = new THREE.Group(); yawG.add(shoulderG);
 cyl(0.021, 0.04, matServo, 0, 0, 0, shoulderG, 'z');
@@ -416,12 +417,19 @@ function sonarCm() {
   return (r.fwd > 0 && Math.abs(r.lat) < 0.12) ? Math.round(r.fwd * 100) : 999;
 }
 function ik(tx, ty, tz, grip01) {
+  /* FK-consistent IK: the wrist levels the gripper horizontal, so solve
+   * the 2-link IK for the WRIST point (tip minus 0.05 m gripper along the
+   * yaw direction), forearm = 0.13 m, then wr = -(sh+el) keeps the
+   * gripper horizontal. (Earlier version solved to the tip with L2=0.18
+   * along the forearm, but the rendered wrist leveling moved the real
+   * tip to z=0.082 at the grasp pose — above the grasp height limit.) */
   const rx = tx - ARM_BASE_X, ry = ty;
   const yaw = Math.atan2(ry, rx);
-  const X = Math.hypot(rx, ry), Z = tz - ARM_BASE_Z;
-  const D = clamp((X * X + Z * Z - L1 * L1 - L2 * L2) / (2 * L1 * L2), -1, 1);
+  const X = Math.hypot(rx, ry) - 0.05, Z = tz - ARM_BASE_Z; /* wrist point */
+  const LF = 0.13;
+  const D = clamp((X * X + Z * Z - L1 * L1 - LF * LF) / (2 * L1 * LF), -1, 1);
   const el = -Math.acos(D);
-  const sh = Math.atan2(Z, X) - Math.atan2(L2 * Math.sin(el), L1 + L2 * Math.cos(el));
+  const sh = Math.atan2(Z, X) - Math.atan2(LF * Math.sin(el), L1 + LF * Math.cos(el));
   return {
     yaw: yaw * R2D, sh: sh * R2D, el: el * R2D,
     wr: clamp(-(sh + el) * R2D, -90, 90), grip: grip01 * 100,
@@ -750,8 +758,8 @@ function animate() {
   elbowG.rotation.z = S.jointsAct.el * D2R;
   wristG.rotation.z = S.jointsAct.wr * D2R;
   const open = (100 - S.jointsAct.grip) / 100; /* 1 = open */
-  fingerL.position.z = -(0.008 + open * 0.016);
-  fingerR.position.z = (0.008 + open * 0.016);
+  fingerL.position.z = -(0.020 + open * 0.018); /* closed: just inside cube faces (half-width 0.025) */
+  fingerR.position.z = (0.020 + open * 0.018);
 
   /* --- grasp / drop physics (tip world) --- */
   scene.updateMatrixWorld(true);
