@@ -127,9 +127,9 @@
       <label>Shoulder <b><span id="vSh">62</span>°</b></label>
       <input type="range" id="jSh" min="-90" max="90" value="62">
       <label>Elbow <b><span id="vEl">-97</span>°</b></label>
-      <input type="range" id="jEl" min="-120" max="120" value="-97">
+      <input type="range" id="jEl" min="-150" max="150" value="-97">
       <label>Wrist <b><span id="vWr">35</span>°</b></label>
-      <input type="range" id="jWr" min="-90" max="90" value="35">
+      <input type="range" id="jWr" min="-120" max="120" value="35">
       <label>Gripper <b><span id="vGrip">0</span>%</b></label>
       <input type="range" id="jGrip" min="0" max="100" value="0">
       <div class="btnrow">
@@ -270,126 +270,333 @@ const beamGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), n
 const beam = new THREE.Line(beamGeo, new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.8 }));
 beam.frustumCulled = false; scene.add(beam);
 
-/* ============ rover (mirrors Forma model dimensions) ============ */
+/* ============ rover (detailed real-part build, mirrors Forma dimensions) ============ */
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
 const rover = new THREE.Group(); scene.add(rover);
-const matBody = M(0x24262e, 0.5, 0.25), matDark = M(0x121216, 0.6, 0.2);
-const matDeck = M(0x0d0d12, 0.35, 0.6), matTyre = M(0x0a0a0c, 0.95, 0);
-const matHub = M(0x9aa0aa, 0.3, 0.85), matSteel = M(0xc8ccd4, 0.22, 0.9);
-const matWhite = M(0xf2f2f4, 0.35, 0.05), matServo = M(0x15151c, 0.45, 0.2);
-const matOrange = M(0xf97316, 0.45, 0, 0x431407);
 
-box(0.32, 0.06, 0.23, matBody, 0, 0.095, 0, rover);              /* chassis */
-box(0.28, 0.02, 0.2, matDark, 0, 0.055, 0, rover);               /* skid */
-box(0.3, 0.012, 0.21, matDeck, 0, 0.132, 0, rover);              /* deck */
-box(0.02, 0.03, 0.24, matDark, 0.17, 0.07, 0, rover);            /* bumper */
-box(0.006, 0.012, 0.24, matOrange, 0.183, 0.07, 0, rover);       /* bumper strip */
-box(0.015, 0.04, 0.18, matDark, -0.165, 0.09, 0, rover);         /* rear panel */
-for (const s of [-1, 1]) for (let i = 0; i < 3; i++)
-  box(0.08, 0.007, 0.004, M(0x050507, 0.8), -0.08, 0.085 + i * 0.013, s * 0.116, rover);
+/* realistic materials */
+const matBody   = M(0x2a2d33, 0.55, 0.15);   /* ABS shell */
+const matDark   = M(0x141418, 0.6, 0.2);
+const matDeck   = M(0x17181c, 0.38, 0.55);   /* carbon-ish deck plate */
+const matTyre   = M(0x0b0b0d, 0.95, 0.0);    /* rubber */
+const matPad    = M(0x08080a, 0.92, 0.0);
+const matHub    = M(0x9aa0aa, 0.32, 0.85);
+const matSteel  = M(0xc8ccd4, 0.22, 0.9);
+const matAlloy  = M(0x8f96a3, 0.38, 0.8);
+const matCopper = M(0xb4622a, 0.3, 0.9);
+const matGold   = M(0xd4af37, 0.3, 0.95);
+const matServo  = M(0x131318, 0.5, 0.15);
+const matLink   = M(0xe8e9eb, 0.38, 0.25);   /* painted aluminium links */
+const matAnod   = M(0xea580c, 0.35, 0.8);    /* orange anodised gripper */
+const matDarkMetal = M(0x3a3f47, 0.35, 0.85);
+const matWhitePlastic = M(0xf4f4f5, 0.5, 0.0);
+const matRedWire = M(0xc22020, 0.6, 0), matBlackWire = M(0x0d0d10, 0.6, 0);
 
-/* wheels (spin pivots) */
+function rbox(w, h, d, r, mat, x = 0, y = 0, z = 0, parent = rover) {
+  const ms = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat);
+  ms.position.set(x, y, z); ms.castShadow = true; ms.receiveShadow = true;
+  parent.add(ms); return ms;
+}
+function hexBolt(r, h, x, y, z, parent, axis = 'y') {
+  return cyl(r, h, matSteel, x, y, z, parent, axis, 6);
+}
+function wireTube(points, r, mat, parent) {
+  const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+  const ms = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, r, 8), mat);
+  ms.castShadow = true; parent.add(ms); return ms;
+}
+/* silkscreen PCB top texture (traces, pads, title) */
+function boardTexture(title, sub, base) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 384;
+  const x = c.getContext('2d');
+  x.fillStyle = base; x.fillRect(0, 0, 512, 384);
+  x.strokeStyle = 'rgba(255,255,255,.20)'; x.lineWidth = 5;
+  for (let i = 0; i < 26; i++) {
+    const px = (Math.sin(i * 12.9898) * 0.5 + 0.5) * 480 + 16;
+    const py = (Math.sin(i * 78.233) * 0.5 + 0.5) * 340 + 20;
+    x.beginPath(); x.moveTo(px, py);
+    x.lineTo(px + (i % 3 - 1) * 90, py); x.lineTo(px + (i % 3 - 1) * 90, py + (i % 5 - 2) * 42); x.stroke();
+    x.fillStyle = '#d4af37'; x.beginPath(); x.arc(px, py, 6, 0, 7); x.fill();
+  }
+  x.fillStyle = 'rgba(255,255,255,.92)'; x.font = 'bold 44px monospace';
+  x.fillText(title, 22, 56);
+  x.font = '24px monospace'; x.fillStyle = 'rgba(255,255,255,.65)';
+  x.fillText(sub, 22, 92);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8; return t;
+}
+function boardTop(w, d, tex, x, y, z, parent) {
+  const ms = new THREE.Mesh(new THREE.PlaneGeometry(w, d),
+    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.1 }));
+  ms.rotation.x = -Math.PI / 2; ms.position.set(x, y, z);
+  ms.receiveShadow = true; parent.add(ms); return ms;
+}
+function batteryTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 384;
+  const x = c.getContext('2d');
+  x.fillStyle = '#facc15'; x.fillRect(0, 0, 512, 384);
+  x.fillStyle = '#111'; x.fillRect(0, 0, 512, 64); x.fillRect(0, 320, 512, 64);
+  x.fillStyle = '#111'; x.font = 'bold 58px Arial';
+  x.fillText('3S 11.1V', 36, 160); x.fillText('2200mAh', 36, 228);
+  x.font = 'bold 30px Arial'; x.fillText('Li-ion  BMS', 36, 282);
+  x.fillText('▲ +        − ▼', 300, 160);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/* ---- chassis / deck ---- */
+rbox(0.32, 0.055, 0.23, 0.01, matBody, 0, 0.095, 0);
+rbox(0.28, 0.018, 0.20, 0.006, matDark, 0, 0.052, 0);
+rbox(0.30, 0.01, 0.21, 0.004, matDeck, 0, 0.13, 0);
+for (const s of [-1, 1]) for (let i = 0; i < 4; i++)
+  box(0.07, 0.006, 0.003, matPad, -0.08, 0.082 + i * 0.011, s * 0.116, rover);
+for (const [sx, sz] of [[0.14, -0.095], [0.14, 0.095], [-0.14, -0.095], [-0.14, 0.095]])
+  hexBolt(0.0038, 0.004, sx, 0.137, sz, rover, 'y');
+/* front bumper: brackets + segmented rubber strip */
+box(0.03, 0.014, 0.012, matDarkMetal, 0.16, 0.088, -0.07, rover);
+box(0.03, 0.014, 0.012, matDarkMetal, 0.16, 0.088, 0.07, rover);
+rbox(0.018, 0.03, 0.24, 0.005, matDark, 0.175, 0.072, 0);
+for (let i = 0; i < 5; i++)
+  rbox(0.008, 0.02, 0.038, 0.003, matPad, 0.186, 0.072, -0.096 + i * 0.048);
+/* rear panel: power switch + charge port */
+rbox(0.014, 0.042, 0.19, 0.004, matDark, -0.163, 0.092, 0);
+box(0.01, 0.016, 0.02, matServo, -0.168, 0.1, -0.05, rover);
+cyl(0.004, 0.012, M(0xdc2626, 0.4, 0.2), -0.172, 0.106, -0.05, rover, 'x');
+cyl(0.007, 0.006, matDark, -0.168, 0.09, 0.055, rover, 'x');
+cyl(0.0045, 0.008, matSteel, -0.168, 0.09, 0.055, rover, 'x', 6);
+
+/* ---- wheels: tire + sidewall rings + tread lugs + spoked hub + lug nuts ---- */
 function makeWheel(zSide) {
   const pivot = new THREE.Group();
   pivot.position.set(-0.02, 0.048, zSide);
   rover.add(pivot);
-  cyl(0.048, 0.028, matTyre, 0, 0, 0, pivot, 'z', 28);
-  cyl(0.024, 0.032, matHub, 0, 0, 0, pivot, 'z', 20);
-  cyl(0.01, 0.037, matSteel, 0, 0, 0, pivot, 'z', 16);
-  for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3;
-    const lug = box(0.011, 0.016, 0.03, matTyre, Math.cos(a) * 0.048, Math.sin(a) * 0.048, 0, pivot);
-    lug.rotation.z = a + Math.PI / 2;
+  cyl(0.048, 0.026, matTyre, 0, 0, 0, pivot, 'z', 36);
+  for (const s of [-1, 1]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.006, 10, 36), matTyre);
+    ring.position.z = s * 0.012; ring.castShadow = true; pivot.add(ring);
   }
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    const lug = box(0.01, 0.018, 0.028, matTyre, Math.cos(a) * 0.0455, Math.sin(a) * 0.0455, 0, pivot);
+    lug.rotation.z = a;
+  }
+  const out = Math.sign(zSide);
+  cyl(0.023, 0.03, matDark, 0, 0, 0, pivot, 'z', 24);            /* hub barrel */
+  for (let i = 0; i < 5; i++) {                                     /* spokes */
+    const a = i * Math.PI * 2 / 5;
+    const sp = box(0.009, 0.024, 0.005, matAlloy, Math.cos(a) * 0.013, Math.sin(a) * 0.013, out * 0.016, pivot);
+    sp.rotation.z = a + Math.PI / 2;
+    hexBolt(0.0035, 0.006, Math.cos(a) * 0.014, Math.sin(a) * 0.014, out * 0.019, pivot, 'z');
+  }
+  cyl(0.008, 0.006, matSteel, 0, 0, out * 0.017, pivot, 'z', 16);  /* centre cap */
   return pivot;
 }
 const wheelL = makeWheel(-0.125), wheelR = makeWheel(0.125); /* L = -z (sim +y) */
-box(0.07, 0.07, 0.03, M(0x383b45, 0.4, 0.7), -0.02, 0.07, -0.095, rover);
-box(0.07, 0.07, 0.03, M(0x383b45, 0.4, 0.7), -0.02, 0.07, 0.095, rover);
-cyl(0.022, 0.05, M(0x7a7f8c, 0.3, 0.85), -0.02, 0.07, -0.072, rover, 'z');
-cyl(0.022, 0.05, M(0x7a7f8c, 0.3, 0.85), -0.02, 0.07, 0.072, rover, 'z');
-/* caster */
-box(0.01, 0.05, 0.006, matSteel, 0.13, 0.035, -0.016, rover);
-box(0.01, 0.05, 0.006, matSteel, 0.13, 0.035, 0.016, rover);
-cyl(0.018, 0.012, matTyre, 0.14, 0.018, 0, rover, 'z', 20);
-
-/* deck electronics */
-box(0.11, 0.035, 0.075, M(0x1a1e4a, 0.5), -0.09, 0.156, -0.05, rover);   /* battery (sim y +0.05 -> z -0.05) */
-box(0.09, 0.004, 0.055, M(0xfacc15, 0.5), -0.09, 0.175, -0.05, rover);   /* batt label */
-box(0.062, 0.004, 0.051, M(0x5b2d8e, 0.45), 0.04, 0.142, 0.065, rover);  /* ESP32-S3 */
-box(0.013, 0.003, 0.013, M(0x0d0d12, 0.4), 0.04, 0.146, 0.06, rover);
-box(0.05, 0.004, 0.045, M(0xa31616, 0.45), -0.03, 0.142, 0.07, rover);   /* TB6612 */
-box(0.012, 0.003, 0.012, M(0x0d0d12, 0.4), -0.03, 0.146, 0.07, rover);
-box(0.062, 0.003, 0.025, M(0x1450c8, 0.45), 0.07, 0.141, -0.075, rover); /* PCA9685 */
-box(0.022, 0.004, 0.018, M(0x0d7040, 0.45), -0.06, 0.142, 0.03, rover);  /* buck */
-cyl(0.006, 0.013, M(0x141c59, 0.4), 0.11, 0.15, -0.088, rover);
-cyl(0.006, 0.013, M(0x141c59, 0.4), 0.11, 0.15, 0.045, rover);
-for (const [sx, sz] of [[0.135, -0.09], [0.135, 0.09], [-0.135, -0.09], [-0.135, 0.09]])
-  cyl(0.004, 0.004, matSteel, sx, 0.14, sz, rover, 'y', 12);
-/* battery wires */
-function wireTube(points, r, mat, parent) {
-  const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
-  const ms = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, r, 8), mat);
-  ms.castShadow = true; parent.add(ms); return ms;
+/* gearboxes + motors (shafts seated into hubs) */
+for (const s of [-1, 1]) {
+  rbox(0.07, 0.07, 0.03, 0.006, M(0x383b45, 0.4, 0.7), -0.02, 0.07, s * 0.095);
+  cyl(0.022, 0.045, M(0x7a7f8c, 0.3, 0.85), -0.02, 0.07, s * 0.068, rover, 'z', 24);
+  cyl(0.016, 0.008, matDark, -0.02, 0.07, s * 0.043, rover, 'z', 20);   /* endbell */
+  cyl(0.007, 0.06, matSteel, -0.02, 0.048, s * 0.11, rover, 'z', 12);   /* stub axle into hub */
+  /* encoder disc + fork sensor (bolted arm from chassis) */
+  cyl(0.02, 0.003, M(0xe8e6df, 0.5, 0.1), -0.02, 0.048, s * 0.048, rover, 'z', 24);
+  box(0.012, 0.01, 0.014, matServo, -0.02, 0.072, s * 0.048, rover);
+  box(0.006, 0.03, 0.006, matDarkMetal, -0.02, 0.06, s * 0.048, rover);
 }
-wireTube([[-0.05, 0.16, -0.03], [-0.045, 0.15, 0.02], [-0.03, 0.148, 0.055]], 0.0035, M(0xd92222, 0.6), rover);
-wireTube([[-0.06, 0.16, -0.04], [-0.055, 0.15, 0.01], [-0.045, 0.148, 0.05]], 0.0035, M(0x0d0d10, 0.6), rover);
+/* fender strips over wheels */
+for (const s of [-1, 1]) rbox(0.14, 0.008, 0.04, 0.003, matBody, -0.02, 0.104, s * 0.125);
+/* caster with swivel plate + axle bolts */
+cyl(0.016, 0.006, matSteel, 0.135, 0.062, 0, rover, 'y', 20);
+box(0.01, 0.05, 0.005, matSteel, 0.135, 0.035, -0.013, rover);
+box(0.01, 0.05, 0.005, matSteel, 0.135, 0.035, 0.013, rover);
+cyl(0.018, 0.011, matTyre, 0.14, 0.018, 0, rover, 'z', 24);
+hexBolt(0.004, 0.02, 0.14, 0.018, 0, rover, 'z');
 
-/* sonar + LEDs */
-box(0.018, 0.025, 0.055, M(0x1450c8, 0.45), 0.165, 0.115, 0, rover);
-cyl(0.009, 0.012, matSteel, 0.178, 0.115, -0.014, rover, 'x');
-cyl(0.009, 0.012, matSteel, 0.178, 0.115, 0.014, rover, 'x');
-box(0.006, 0.008, 0.09, M(0xffffff, 0.3, 0, 0xfff6d8), 0.163, 0.138, 0, rover);
-sph(0.006, M(0xf59e0b, 0.4, 0, 0xd97706), 0.165, 0.115, -0.085, rover);
-sph(0.006, M(0xf59e0b, 0.4, 0, 0xd97706), 0.165, 0.115, 0.085, rover);
-sph(0.006, M(0xef4444, 0.4, 0, 0xb91c1c), -0.168, 0.11, -0.07, rover);
-sph(0.006, M(0xef4444, 0.4, 0, 0xb91c1c), -0.168, 0.11, 0.07, rover);
+/* ---- deck electronics (seated on deck, y≈0.138) ---- */
+/* battery */
+rbox(0.115, 0.034, 0.078, 0.006, M(0x1a1e4a, 0.5, 0.1), -0.09, 0.155, -0.05);
+const battTop = new THREE.Mesh(new THREE.PlaneGeometry(0.105, 0.068),
+  new THREE.MeshStandardMaterial({ map: batteryTexture(), roughness: 0.55 }));
+battTop.rotation.x = -Math.PI / 2; battTop.rotation.z = Math.PI / 2;
+battTop.position.set(-0.09, 0.1725, -0.05); battTop.receiveShadow = true; rover.add(battTop);
+box(0.012, 0.006, 0.008, matWhitePlastic, -0.032, 0.152, -0.028, rover); /* balance JST */
+/* ESP32-S3 */
+rbox(0.066, 0.0035, 0.054, 0.0015, M(0x5b2d8e, 0.45, 0.1), 0.045, 0.140, 0.062);
+boardTop(0.064, 0.052, boardTexture('ESP32-S3', 'DevKitC-1  N16R8', '#3d1a6e'), 0.045, 0.1422, 0.062, rover);
+rbox(0.013, 0.003, 0.013, 0.001, M(0x0d0d12, 0.4, 0.2), 0.045, 0.1435, 0.058, rover);
+rbox(0.006, 0.002, 0.005, 0.0008, matSteel, 0.058, 0.143, 0.07, rover);
+box(0.008, 0.003, 0.009, matSteel, 0.08, 0.141, 0.062, rover);      /* USB-C shell */
+box(0.005, 0.0015, 0.006, matPad, 0.082, 0.141, 0.062, rover);      /* USB-C tongue */
+for (const pz of [0.037, 0.087]) for (let i = 0; i < 8; i++)
+  box(0.0025, 0.004, 0.0025, matGold, 0.045 - 0.026 + i * 0.0075, 0.1435, pz, rover);
+/* TB6612 */
+rbox(0.052, 0.0035, 0.046, 0.0015, M(0xa31616, 0.45, 0.1), -0.03, 0.140, 0.07);
+boardTop(0.05, 0.044, boardTexture('TB6612FNG', 'dual H-bridge', '#7f1212'), -0.03, 0.1422, 0.07, rover);
+rbox(0.012, 0.003, 0.012, 0.001, M(0x0d0d12, 0.4, 0.2), -0.03, 0.1435, 0.07, rover);
+for (let i = 0; i < 3; i++) box(0.0015, 0.005, 0.012, matAlloy, -0.034 + i * 0.004, 0.147, 0.07, rover); /* heatsink fins */
+for (const tz of [0.058, 0.082]) {
+  rbox(0.009, 0.008, 0.014, 0.001, M(0x0d7040, 0.5, 0), -0.053, 0.144, tz);
+  hexBolt(0.0028, 0.003, -0.053, 0.149, tz - 0.0035, rover, 'y');
+  hexBolt(0.0028, 0.003, -0.053, 0.149, tz + 0.0035, rover, 'y');
+}
+/* PCA9685 */
+rbox(0.064, 0.003, 0.026, 0.0012, M(0x1450c8, 0.45, 0.1), 0.07, 0.140, -0.075);
+boardTop(0.062, 0.024, boardTexture('PCA9685', '16ch 12-bit PWM', '#0d3a9e'), 0.07, 0.1417, -0.075, rover);
+for (let i = 0; i < 6; i++) {
+  box(0.007, 0.006, 0.008, matWhitePlastic, 0.045 + i * 0.01, 0.144, -0.075, rover);
+  box(0.004, 0.002, 0.004, matGold, 0.045 + i * 0.01, 0.148, -0.075, rover);
+}
+/* buck converter + caps */
+rbox(0.024, 0.003, 0.019, 0.001, M(0x0d7040, 0.45, 0.1), -0.06, 0.140, 0.03);
+const ind = new THREE.Mesh(new THREE.TorusGeometry(0.0075, 0.0038, 10, 24), matCopper);
+ind.rotation.x = Math.PI / 2; ind.position.set(-0.06, 0.146, 0.03); ind.castShadow = true; rover.add(ind);
+function capacitor(x, z, parent = rover) {
+  cyl(0.006, 0.012, M(0x141c59, 0.4, 0.2), x, 0.147, z, parent, 'y', 18);
+  cyl(0.0058, 0.0015, matSteel, x, 0.1535, z, parent, 'y', 18);
+}
+capacitor(0.11, -0.088); capacitor(0.11, 0.045); capacitor(-0.115, 0.02);
+/* wires with connector housings (battery -> TB6612, motors, servo leads) */
+wireTube([[-0.032, 0.155, -0.045], [-0.05, 0.148, 0.0], [-0.052, 0.146, 0.055]], 0.0032, matRedWire, rover);
+wireTube([[-0.04, 0.152, -0.055], [-0.055, 0.146, -0.005], [-0.052, 0.144, 0.045]], 0.0032, matBlackWire, rover);
+box(0.008, 0.005, 0.01, matWhitePlastic, -0.052, 0.149, 0.058, rover);
+for (const s of [-1, 1]) {
+  wireTube([[-0.05, 0.145, 0.07 + s * 0.012], [-0.04, 0.12, s * 0.09], [-0.025, 0.085, s * 0.075]], 0.0026, matRedWire, rover);
+  wireTube([[-0.052, 0.144, 0.07 + s * 0.01], [-0.042, 0.115, s * 0.088], [-0.028, 0.082, s * 0.072]], 0.0026, matBlackWire, rover);
+}
+for (let i = 0; i < 5; i++) {
+  const cols = [0xc22020, 0xe8e8e8, 0xfacc15, 0x0d0d10, 0x2563eb];
+  wireTube([[0.045 + i * 0.01, 0.147, -0.075], [0.06 + i * 0.004, 0.155, -0.04], [0.075, 0.165, -0.015]], 0.0018, M(cols[i], 0.6), rover);
+}
+box(0.01, 0.006, 0.012, matWhitePlastic, 0.075, 0.166, -0.015, rover); /* servo lead connector at arm base */
 
-/* phone on rear mount, screen canvas texture */
-box(0.04, 0.01, 0.04, matDark, -0.11, 0.144, 0, rover);
-box(0.014, 0.12, 0.014, matDark, -0.11, 0.205, 0, rover);
+/* ---- sonar (bracket + board + cans + recessed eyes + screws) ---- */
+box(0.03, 0.008, 0.01, matDarkMetal, 0.158, 0.1, -0.02, rover);
+box(0.03, 0.008, 0.01, matDarkMetal, 0.158, 0.1, 0.02, rover);
+box(0.004, 0.028, 0.058, M(0x1450c8, 0.45, 0.1), 0.17, 0.115, 0, rover);
+for (const s of [-1, 1]) {
+  cyl(0.0105, 0.011, matSteel, 0.176, 0.115, s * 0.015, rover, 'x', 24);
+  cyl(0.008, 0.003, matPad, 0.1815, 0.115, s * 0.015, rover, 'x', 24);
+  cyl(0.0032, 0.004, M(0x1e3a5f, 0.3, 0.3), 0.182, 0.115, s * 0.015, rover, 'x', 16);
+}
+hexBolt(0.0025, 0.003, 0.173, 0.122, -0.024, rover, 'x');
+hexBolt(0.0025, 0.003, 0.173, 0.122, 0.024, rover, 'x');
+/* LEDs with bezels (domes half-seated) */
+box(0.006, 0.008, 0.09, M(0xffffff, 0.3, 0, 0xfff6d8), 0.166, 0.138, 0, rover);
+for (const s of [-1, 1]) {
+  cyl(0.0075, 0.004, matPad, 0.164, 0.115, s * 0.085, rover, 'x', 16);
+  sph(0.0055, M(0xf59e0b, 0.4, 0, 0xd97706), 0.166, 0.115, s * 0.085, rover);
+  cyl(0.0075, 0.004, matPad, -0.168, 0.11, s * 0.07, rover, 'x', 16);
+  sph(0.0055, M(0xef4444, 0.4, 0, 0xb91c1c), -0.17, 0.11, s * 0.07, rover);
+}
+
+/* ---- phone on articulated mount (ball hinge, back plate, shelf, jaws) ---- */
+rbox(0.042, 0.008, 0.042, 0.003, matDark, -0.11, 0.142, 0);
+for (const [sx, sz] of [[-0.127, -0.017], [-0.127, 0.017], [-0.093, -0.017], [-0.093, 0.017]])
+  hexBolt(0.0028, 0.003, sx, 0.147, sz, rover, 'y');
+box(0.013, 0.11, 0.013, matDarkMetal, -0.11, 0.2, 0, rover);
+sph(0.011, matSteel, -0.115, 0.258, 0, rover);                    /* ball hinge */
+cyl(0.009, 0.014, matDark, -0.115, 0.266, 0, rover, 'y', 16);     /* socket cup */
 const phoneGroup = new THREE.Group();
 phoneGroup.position.set(-0.115, 0.295, 0);
-phoneGroup.rotation.z = -16 * D2R; /* top leaning back (matches Forma rot) */
+phoneGroup.rotation.z = -16 * D2R;
 rover.add(phoneGroup);
-box(0.008, 0.158, 0.078, M(0x0d0d14, 0.25, 0.4), 0, 0, 0, phoneGroup);
+rbox(0.009, 0.16, 0.08, 0.004, M(0x0d0d14, 0.22, 0.5), 0, 0, 0, phoneGroup);
+box(0.004, 0.13, 0.06, matDark, -0.006, 0, 0, phoneGroup);        /* back plate (mount side) */
 const scrCanvas = document.createElement('canvas'); scrCanvas.width = 256; scrCanvas.height = 512;
 const scrCtx = scrCanvas.getContext('2d');
 const scrTex = new THREE.CanvasTexture(scrCanvas);
 scrTex.colorSpace = THREE.SRGBColorSpace;
 const scrMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.148),
   new THREE.MeshBasicMaterial({ map: scrTex }));
-scrMesh.position.x = 0.0045; scrMesh.rotation.y = Math.PI / 2;
+scrMesh.position.x = 0.0048; scrMesh.rotation.y = Math.PI / 2;
 phoneGroup.add(scrMesh);
-box(0.012, 0.03, 0.01, matDark, 0, -0.025, -0.046, phoneGroup);
-box(0.012, 0.03, 0.01, matDark, 0, -0.025, 0.046, phoneGroup);
-wireTube([[-0.105, 0.225, 0], [-0.09, 0.18, 0.03], [-0.05, 0.15, 0.055], [0.02, 0.146, 0.062]], 0.0035, M(0x0d0d10, 0.6), rover);
+rbox(0.003, 0.03, 0.012, 0.0015, M(0x050508, 0.15, 0.6), 0.005, 0.062, -0.022, phoneGroup); /* camera pill */
+cyl(0.0042, 0.003, M(0x1e3a5f, 0.15, 0.4), 0.006, 0.062, -0.022, phoneGroup, 'x', 16);
+box(0.003, 0.022, 0.0028, matAlloy, 0, 0.04, 0.0412, phoneGroup);   /* side buttons */
+box(0.003, 0.014, 0.0028, matAlloy, 0, 0.012, 0.0412, phoneGroup);
+box(0.024, 0.006, 0.07, matDark, -0.004, -0.084, 0, phoneGroup);    /* bottom shelf (phone rests on it) */
+for (const s of [-1, 1]) {
+  box(0.014, 0.032, 0.008, matDark, -0.002, -0.02, s * 0.044, phoneGroup);        /* jaw */
+  box(0.01, 0.026, 0.003, matPad, -0.001, -0.02, s * 0.0415, phoneGroup);         /* rubber pad */
+}
+wireTube([[-0.108, 0.222, 0], [-0.09, 0.18, 0.03], [-0.04, 0.152, 0.055], [0.075, 0.143, 0.062]], 0.0032, matBlackWire, rover);
+box(0.009, 0.004, 0.007, matDark, 0.078, 0.143, 0.062, rover);      /* USB-C plug at ESP port */
 
-/* arm hierarchy */
-/* arm base at (ARM_BASE_X=0.08 fwd, ARM_BASE_Z=0.18 up) — must match IK constants */
-const yawG = new THREE.Group(); yawG.position.set(0.08, 0.18, 0); rover.add(yawG);
-cyl(0.037, 0.008, matDark, 0.08, 0.142, 0, rover);
-box(0.045, 0.035, 0.045, matServo, 0.08, 0.164, 0, rover);
-cyl(0.026, 0.02, matDark, 0, -0.013, 0, yawG);
+/* ---- arm: connected assembly (every segment overlaps its neighbour) ---- */
+/* static base (rover frame) */
+cyl(0.038, 0.006, matDarkMetal, 0.08, 0.141, 0, rover, 'y', 28);
+for (let i = 0; i < 4; i++) {
+  const a = i * Math.PI / 2 + Math.PI / 4;
+  hexBolt(0.003, 0.004, 0.08 + Math.cos(a) * 0.03, 0.145, Math.sin(a) * 0.03, rover, 'y');
+}
+rbox(0.044, 0.034, 0.044, 0.004, matServo, 0.08, 0.161, 0);          /* yaw servo body */
+cyl(0.024, 0.007, matSteel, 0.08, 0.1805, 0, rover, 'y', 24);         /* bearing ring */
+
+const yawG = new THREE.Group(); yawG.position.set(ARM_BASE_X, ARM_BASE_Z, 0); rover.add(yawG);
+cyl(0.025, 0.014, matDarkMetal, 0, -0.004, 0, yawG, 'y', 24);         /* yaw drum (overlaps servo top) */
+cyl(0.028, 0.005, matAlloy, 0, 0.005, 0, yawG, 'y', 24);              /* top plate */
+for (const s of [-1, 1])
+  rbox(0.034, 0.048, 0.006, 0.002, matLink, 0, -0.002, s * 0.027, yawG); /* shoulder cheeks */
+cyl(0.021, 0.044, matServo, 0, 0, 0, yawG, 'z', 24);                  /* shoulder servo body (yaw frame) */
+
 const shoulderG = new THREE.Group(); yawG.add(shoulderG);
-cyl(0.021, 0.04, matServo, 0, 0, 0, shoulderG, 'z');
-box(L1, 0.032, 0.028, matWhite, L1 / 2, 0, 0, shoulderG);
+cyl(0.016, 0.006, matSteel, 0, 0, 0.026, shoulderG, 'z', 20);         /* horn disc */
+hexBolt(0.0045, 0.008, 0, 0, 0.03, shoulderG, 'z');
+for (let i = 0; i < 4; i++) {
+  const a = i * Math.PI / 2 + Math.PI / 4;
+  hexBolt(0.0022, 0.004, Math.cos(a) * 0.011, Math.sin(a) * 0.011, 0.03, shoulderG, 'z');
+}
+rbox(L1 + 0.025, 0.03, 0.026, 0.006, matLink, L1 / 2, 0, 0, shoulderG); /* upper link (overlaps pivot) */
+for (const hx of [0.045, 0.088]) cyl(0.007, 0.027, matPad, hx, 0, 0, shoulderG, 'z', 20); /* lightening holes (dark inserts) */
+box(0.03, 0.004, 0.027, matAnod, 0.105, 0.016, 0, shoulderG);          /* accent stripe */
+cyl(0.0032, 0.115, matBlackWire, 0.062, 0.019, 0, shoulderG, 'x', 10); /* top cable */
+for (const cx of [0.03, 0.095]) box(0.009, 0.009, 0.032, matDark, cx, 0.017, 0, shoulderG); /* clips */
+
 const elbowG = new THREE.Group(); elbowG.position.set(L1, 0, 0); shoulderG.add(elbowG);
-cyl(0.019, 0.038, matServo, 0, 0, 0, elbowG, 'z');
-box(0.13, 0.028, 0.024, matWhite, 0.065, 0, 0, elbowG);
+cyl(0.019, 0.04, matServo, L1, 0, 0, shoulderG, 'z', 24);             /* elbow servo body (upper-link frame) */
+cyl(0.014, 0.006, matSteel, 0, 0, 0.024, elbowG, 'z', 20);            /* elbow horn */
+hexBolt(0.004, 0.008, 0, 0, 0.028, elbowG, 'z');
+rbox(0.155, 0.026, 0.022, 0.006, matLink, 0.0625, 0, 0, elbowG);      /* forearm (overlaps horn) */
+for (const hx of [0.04, 0.075]) cyl(0.006, 0.023, matPad, hx, 0, 0, elbowG, 'z', 20);
+cyl(0.0032, 0.12, matBlackWire, 0.062, 0.017, 0, elbowG, 'x', 10);
+for (const cx of [0.025, 0.1]) box(0.009, 0.008, 0.028, matDark, cx, 0.015, 0, elbowG);
+const slack = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0032, 8, 20, Math.PI * 1.15), matBlackWire);
+slack.position.set(-0.004, 0.014, -0.02); slack.rotation.y = Math.PI / 2; slack.rotation.z = 0.4;
+slack.castShadow = true; elbowG.add(slack);                            /* elbow cable slack loop */
+
 const wristG = new THREE.Group(); wristG.position.set(0.13, 0, 0); elbowG.add(wristG);
-cyl(0.016, 0.034, matServo, 0, 0, 0, wristG, 'z');
-box(0.05, 0.02, 0.036, matOrange, 0.025, 0, 0, wristG);
-const tipObj = new THREE.Object3D(); tipObj.position.set(0.05, 0, 0); wristG.add(tipObj);
+cyl(0.016, 0.036, matServo, 0.13, 0, 0, elbowG, 'z', 20);             /* wrist servo body (forearm frame) */
+cyl(0.013, 0.006, matSteel, 0, 0, 0.022, wristG, 'z', 20);            /* wrist horn */
+hexBolt(0.0038, 0.007, 0, 0, 0.027, wristG, 'z');
+cyl(0.014, 0.01, matDarkMetal, 0.006, 0, 0, wristG, 'x', 20);          /* output flange (overlaps horn face) */
+rbox(0.03, 0.028, 0.046, 0.003, matServo, 0.02, 0, 0, wristG);         /* gripper mount plate (overlaps flange) */
+rbox(0.05, 0.024, 0.054, 0.004, matDarkMetal, 0.05, 0, 0, wristG);    /* palm housing (overlaps mount) */
+box(0.008, 0.02, 0.05, matAlloy, 0.072, 0, 0, wristG);                 /* front face plate */
+for (const s of [-1, 1]) {
+  box(0.075, 0.005, 0.006, matSteel, 0.075, 0.009, s * 0.015, wristG);  /* linear rails (protrude from palm) */
+  box(0.075, 0.005, 0.006, matSteel, 0.075, -0.009, s * 0.015, wristG);
+  hexBolt(0.0025, 0.004, 0.068, 0, s * 0.02, wristG, 'x');
+  hexBolt(0.0025, 0.004, 0.068, 0, -s * 0.02, wristG, 'x');
+}
+cyl(0.003, 0.05, matBlackWire, 0.03, 0.016, 0, wristG, 'x', 8);        /* wrist cable stub into palm */
+
+/* parallel gripper fingers: carriage -> root -> blade -> bent tip + rubber pad.
+   Every segment overlaps the previous one by >=3 mm (no floating parts).
+   Grasp point (tipObj) = 0.10 m ahead of wrist, between the blades. */
+const tipObj = new THREE.Object3D(); tipObj.position.set(0.10, 0, 0); wristG.add(tipObj);
 function makeFinger(side) {
-  const g = new THREE.Group(); g.position.set(0.05, 0, side * 0.01); wristG.add(g);
-  box(0.045, 0.016, 0.007, matDark, 0.022, 0, 0, g);
-  const tip = box(0.032, 0.014, 0.007, matDark, 0.052, -0.008, 0, g);
-  tip.rotation.z = -55 * D2R;
+  const g = new THREE.Group(); g.position.set(0.072, 0, side * 0.03); wristG.add(g);
+  rbox(0.02, 0.026, 0.017, 0.002, matServo, 0, 0, 0, g);               /* carriage block on face plate */
+  rbox(0.014, 0.03, 0.009, 0.002, matDarkMetal, 0.012, 0, 0, g);       /* finger root (overlaps carriage) */
+  rbox(0.055, 0.022, 0.008, 0.002, matDarkMetal, 0.038, 0, 0, g);      /* blade (overlaps root) */
+  box(0.042, 0.017, 0.0025, matPad, 0.04, 0, -side * 0.0052, g);       /* rubber pad (inner face) */
+  const tip = rbox(0.036, 0.018, 0.008, 0.002, matDarkMetal, 0.064, -0.004, 0, g); /* angled tip (overlaps blade end) */
+  tip.rotation.z = -25 * D2R;
+  box(0.006, 0.006, 0.003, M(0x22d3ee, 0.3, 0, 0x0e7490), 0.068, -0.008, -side * 0.005, g); /* fingertip sensor */
+  hexBolt(0.0028, 0.018, 0.004, 0, 0, g, 'z');
   return g;
 }
 const fingerL = makeFinger(-1), fingerR = makeFinger(1);
-wireTube([[0, 0, 0], [0.05, 0.05, 0.02], [0.12, 0.09, 0.02]], 0.003, M(0x0d0d10, 0.6), shoulderG)
-  .position.set(0, 0, -0.022);
 
 /* ============ simulation state (mirrors C mission_sim) ============ */
 const S = {
@@ -418,28 +625,28 @@ function sonarCm() {
 }
 function ik(tx, ty, tz, grip01) {
   /* FK-consistent IK: the wrist levels the gripper horizontal, so solve
-   * the 2-link IK for the WRIST point (tip minus 0.05 m gripper along the
-   * yaw direction), forearm = 0.13 m, then wr = -(sh+el) keeps the
-   * gripper horizontal. (Earlier version solved to the tip with L2=0.18
-   * along the forearm, but the rendered wrist leveling moved the real
-   * tip to z=0.082 at the grasp pose — above the grasp height limit.) */
+   * the 2-link IK for the WRIST point (tip minus 0.10 m gripper along the
+   * yaw direction — grasp point between the finger blades), forearm =
+   * 0.13 m, then wr = -(sh+el) keeps the gripper horizontal. (Earlier
+   * versions solved to the tip along the forearm, but the rendered
+   * wrist leveling moved the real tip off-target at the grasp pose.) */
   const rx = tx - ARM_BASE_X, ry = ty;
   const yaw = Math.atan2(ry, rx);
-  const X = Math.hypot(rx, ry) - 0.05, Z = tz - ARM_BASE_Z; /* wrist point */
+  const X = Math.hypot(rx, ry) - 0.10, Z = tz - ARM_BASE_Z; /* wrist point */
   const LF = 0.13;
   const D = clamp((X * X + Z * Z - L1 * L1 - LF * LF) / (2 * L1 * LF), -1, 1);
   const el = -Math.acos(D);
   const sh = Math.atan2(Z, X) - Math.atan2(LF * Math.sin(el), L1 + LF * Math.cos(el));
   return {
     yaw: yaw * R2D, sh: sh * R2D, el: el * R2D,
-    wr: clamp(-(sh + el) * R2D, -90, 90), grip: grip01 * 100,
+    wr: clamp(-(sh + el) * R2D, -120, 120), grip: grip01 * 100,
   };
 }
 function setPose(p) {
   S.jointsTgt.yaw = clamp(p.yaw ?? S.jointsTgt.yaw, -170, 170);
   S.jointsTgt.sh = clamp(p.sh ?? S.jointsTgt.sh, -90, 90);
-  S.jointsTgt.el = clamp(p.el ?? S.jointsTgt.el, -120, 120);
-  S.jointsTgt.wr = clamp(p.wr ?? S.jointsTgt.wr, -90, 90);
+  S.jointsTgt.el = clamp(p.el ?? S.jointsTgt.el, -150, 150);
+  S.jointsTgt.wr = clamp(p.wr ?? S.jointsTgt.wr, -120, 120);
   S.jointsTgt.grip = clamp(p.grip ?? S.jointsTgt.grip, 0, 100);
   reflectSliders();
 }
@@ -525,7 +732,7 @@ document.querySelectorAll('[data-drive]').forEach(b => {
 });
 
 /* camera presets */
-let camMode = 'orbit';
+let camMode = new URLSearchParams(location.search).get('cam') || 'orbit';
 document.querySelectorAll('[data-cam]').forEach(b => {
   b.addEventListener('click', () => {
     document.querySelectorAll('[data-cam]').forEach(x => x.classList.remove('primary'));

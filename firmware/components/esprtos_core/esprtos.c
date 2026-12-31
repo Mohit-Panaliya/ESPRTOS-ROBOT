@@ -31,8 +31,8 @@ const char *esprtos_mode_name(esprtos_mode_t mode)
 
 void esprtos_default_config(esprtos_config_t *cfg)
 {
-    static const int32_t jmin[ESPRTOS_JOINTS] = { -1600, -900, -1200, -900, 0 };
-    static const int32_t jmax[ESPRTOS_JOINTS] = {  1600,  900,  1200,  900, 1000 };
+    static const int32_t jmin[ESPRTOS_JOINTS] = { -1600, -900, -1500, -1200, 0 };
+    static const int32_t jmax[ESPRTOS_JOINTS] = {  1600,  900,  1500,  1200, 1000 };
     int i;
     memset(cfg, 0, sizeof(*cfg));
     cfg->heartbeat_timeout_ms = 500;
